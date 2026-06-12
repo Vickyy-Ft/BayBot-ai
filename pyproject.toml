@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "baybot"
+version = "0.2.0"
+description = "Local-first personal AI operating system powered by Ollama."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Baybot Owner" }]
+dependencies = [
+    "pyyaml>=6.0.0",
+    "requests>=2.31.0",
+]
+
+[project.optional-dependencies]
+memory = ["chromadb>=0.5.0", "faiss-cpu>=1.8.0", "mem0ai>=0.1.0"]
+voice = [
+    "faster-whisper>=1.0.0",
+    "openwakeword>=0.6.0",
+    "sounddevice>=0.4.6",
+    "numpy>=1.26.0",
+    "soundfile>=0.12.1",
+]
+vision = ["mss>=9.0.0", "Pillow>=10.0.0", "easyocr>=1.7.0", "pytesseract>=0.3.10"]
+automation = [
+    "playwright>=1.44.0",
+    "watchdog>=4.0.0",
+    "apscheduler>=3.10.4",
+    "plyer>=2.1.0",
+    "duckduckgo-search>=6.0.0",
+]
+google = [
+    "google-api-python-client>=2.130.0",
+    "google-auth-oauthlib>=1.2.0",
+    "cryptography>=42.0.0",
+]
+pc = ["pyautogui>=0.9.54", "screen-brightness-control>=0.24.0", "psutil>=5.9.0"]
+gestures = ["opencv-python>=4.9.0.80", "mediapipe>=0.10.0"]
+home_assistant = ["requests>=2.31.0"]
+dev = ["pytest>=8.0.0", "ruff>=0.5.0"]
+web = ["fastapi>=0.111.0", "uvicorn>=0.30.0", "pydantic>=2.7.0"]
+all = [
+    "baybot[memory,voice,vision,automation,google,pc,gestures,dev,web]",
+]
+
+[project.scripts]
+baybot = "baybot.main:main"
+
+[tool.setuptools.packages.find]
+include = ["baybot*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

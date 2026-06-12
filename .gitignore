@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+dist/
+build/
+.env
+*.sqlite
+*.db
+*.log
+.test-tmp/
+.test-runtime/
+.local-baybot/

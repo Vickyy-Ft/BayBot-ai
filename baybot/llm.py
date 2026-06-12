@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Any
+
+from .config import LLMConfig
+from .errors import BaybotError
+
+
+@dataclass
+class ChatMessage:
+    role: str
+    content: str
+
+
+class OllamaClient:
+    def __init__(self, config: LLMConfig) -> None:
+        self.config = config
+        self.base_url = config.base_url.rstrip("/")
+
+    def is_available(self) -> bool:
+        try:
+            with urllib.request.urlopen(f"{self.base_url}/api/tags", timeout=2) as response:
+                return response.status == 200
+        except OSError:
+            return False
+
+    def chat(self, messages: list[ChatMessage], *, model: str | None = None) -> str:
+        payload: dict[str, Any] = {
+            "model": model or self.config.model,
+            "messages": [message.__dict__ for message in messages],
+            "stream": False,
+        }
+        request = urllib.request.Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.timeout_s) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise BaybotError(f"Ollama returned HTTP {exc.code}") from exc
+        except OSError as exc:
+            raise BaybotError("Ollama is not reachable on localhost") from exc
+        try:
+            return str(body["message"]["content"]).strip()
+        except (KeyError, TypeError) as exc:
+            raise BaybotError("Unexpected Ollama response format") from exc
+
+    def chat_with_images(self, prompt: str, images_base64: list[str], *, model: str | None = None) -> str:
+        payload: dict[str, Any] = {
+            "model": model or self.config.vision_model,
+            "messages": [{"role": "user", "content": prompt, "images": images_base64}],
+            "stream": False,
+        }
+        request = urllib.request.Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.timeout_s * 2) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise BaybotError(f"Ollama vision returned HTTP {exc.code}") from exc
+        except OSError as exc:
+            raise BaybotError("Ollama is not reachable on localhost") from exc
+        try:
+            return str(body["message"]["content"]).strip()
+        except (KeyError, TypeError) as exc:
+            raise BaybotError("Unexpected Ollama vision response format") from exc
+
+    def embed(self, text: str, *, model: str = "nomic-embed-text") -> list[float]:
+        payload: dict[str, Any] = {"model": model, "prompt": text}
+        request = urllib.request.Request(
+            f"{self.base_url}/api/embeddings",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.timeout_s) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise BaybotError(f"Ollama embeddings returned HTTP {exc.code}") from exc
+        except OSError as exc:
+            raise BaybotError("Ollama is not reachable on localhost") from exc
+        embedding = body.get("embedding")
+        if not isinstance(embedding, list):
+            raise BaybotError("Unexpected Ollama embedding response format")
+        return [float(value) for value in embedding]

@@ -86,8 +86,16 @@ class MemoryAgent(BaseAgent):
                 source="finance",
                 metadata={"transaction_id": tx.id},
             )
+            from baybot.formatter import badge, key_value
             return AgentResult(
-                content=f"Logged expense: ₹{amount:.2f} in {category} for {description}.",
+                content=(
+                    badge("Expense logged", "success") + "\n\n"
+                    + key_value([
+                        ("Amount",   f"₹{amount:,.2f}"),
+                        ("Category", category.title()),
+                        ("Note",     description),
+                    ])
+                ),
                 agent=self.name,
                 data={"transaction_id": tx.id},
             )
@@ -135,7 +143,7 @@ class MemoryAgent(BaseAgent):
                     self.mem0.add(content)
                 except Exception:
                     pass
-            return AgentResult(content=f"Remembered: {item.content}", agent=self.name)
+            return AgentResult(content=f"✅  Remembered: {item.content}", agent=self.name)
 
         # ── List memories ──────────────────────────────────────────────
         if "list memories" in lowered or "show memories" in lowered or "show all memories" in lowered:
@@ -144,10 +152,8 @@ class MemoryAgent(BaseAgent):
             items = self.memory_store.list_all(collection=collection, limit=20)
             if not items:
                 return AgentResult(content="No memories stored yet.", agent=self.name)
-            lines = [f"Stored memories ({len(items)}):"]
-            for item in items:
-                lines.append(f"- [{item.collection}] {item.content[:100]} ({item.timestamp.date()})")
-            return AgentResult(content="\n".join(lines), agent=self.name)
+            from baybot.formatter import fmt_memory_list
+            return AgentResult(content=fmt_memory_list(items), agent=self.name)
 
         # ── Export memories ────────────────────────────────────────────
         if "export memories" in lowered or "backup memories" in lowered:
@@ -182,13 +188,14 @@ class MemoryAgent(BaseAgent):
             except Exception:
                 mem0_results = []
         if not results and not mem0_results:
-            return AgentResult(content="I do not have a matching memory yet.", agent=self.name)
-        lines = ["Relevant memories:"]
-        for item in results:
-            lines.append(f"- {item.content} ({item.collection}, {item.timestamp.date()})")
-        for item in mem0_results[:2]:
-            lines.append(f"- {item} (mem0)")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+            return AgentResult(content="💭  I don't have a matching memory yet.", agent=self.name)
+        from baybot.formatter import header, bullet_list
+        items_text = [
+            f"{item.content}  ·  {item.collection}, {item.timestamp.date()}"
+            for item in results
+        ] + [f"{item}  ·  mem0" for item in mem0_results[:2]]
+        content = header("Relevant Memories", "🧠") + "\n\n" + bullet_list(items_text, icon="💡")
+        return AgentResult(content=content, agent=self.name)
 
     # ── Public helpers used by the orchestrator ────────────────────────
 
@@ -245,12 +252,17 @@ class MemoryAgent(BaseAgent):
             ),
             # "add contact Vishnu Priya -> 24ita60@karpagamtech.ac.in"
             re.compile(
-                r"(?:add|save|create|new)\s+contact\s+(.+?)\s*(?:->|→|=|:)\s*(\S+@\S+)",
+                r"(?:add|save|create|new|set)\s+contact\s+(.+?)\s*(?:->|→|=|:)\s*(\S+@\S+)",
                 re.I,
             ),
             # "add contact Vishnu Priya email 24ita60@karpagamtech.ac.in"
             re.compile(
-                r"(?:add|save|create|new)\s+contact\s+(.+?)\s+(?:email|mail)\s+(\S+@\S+)",
+                r"(?:add|save|create|new|set)\s+contact\s+(.+?)\s+(?:email|mail)\s+(\S+@\S+)",
+                re.I,
+            ),
+            # "add a new contact Tharan 24eca33@karpagamtech.ac.in"  (bare space / connector word)
+            re.compile(
+                r"(?:add|save|create|set|new)\s+(?:a\s+)?(?:new\s+)?contact\s+(.+?)\s+(?:as\s+|is\s+|at\s+)?(\S+@\S+)",
                 re.I,
             ),
         ]
@@ -258,6 +270,8 @@ class MemoryAgent(BaseAgent):
             match = pattern.search(text)
             if match:
                 name = match.group(1).strip().rstrip(" ->,.:=")
+                # Strip trailing connector words that leak in ("as", "is", "at", "with")
+                name = re.sub(r"\s+(?:as|is|at|with|to|aka)\s*$", "", name, flags=re.I).strip()
                 email = match.group(2).strip().rstrip(".,;")
                 # Check for duplicates.
                 existing = self.contact_store.find_by_email(email)
@@ -275,7 +289,7 @@ class MemoryAgent(BaseAgent):
 
         # ── "add contact X" (name only, no email) ─────────────────────
         add_name_only = re.match(
-            r"(?:add|save|create|new)\s+contact\s+(.+)", text, re.I
+            r"(?:add|save|create|new|set)\s+(?:a\s+)?(?:new\s+)?contact\s+(.+)", text, re.I
         )
         if add_name_only:
             name = add_name_only.group(1).strip().rstrip(" ->,.:=")
@@ -336,17 +350,8 @@ class MemoryAgent(BaseAgent):
             contacts = self.contact_store.list_all(limit=30)
             if not contacts:
                 return AgentResult(content="No contacts saved yet.", agent=self.name)
-            lines = [f"Contacts ({len(contacts)}):"]
-            for c in contacts:
-                parts = [c.name]
-                if c.email:
-                    parts.append(c.email)
-                if c.phone:
-                    parts.append(c.phone)
-                if c.aliases:
-                    parts.append(f"aka {', '.join(c.aliases)}")
-                lines.append(f"  - {' | '.join(parts)}")
-            return AgentResult(content="\n".join(lines), agent=self.name)
+            from baybot.formatter import fmt_contacts_list
+            return AgentResult(content=fmt_contacts_list(contacts), agent=self.name)
 
         # ── "who is X" ────────────────────────────────────────────────
         who_match = re.match(r"who\s+is\s+(.+)", text, re.I)
@@ -354,21 +359,23 @@ class MemoryAgent(BaseAgent):
             name = who_match.group(1).strip().rstrip("?.")
             contacts = self.contact_store.resolve(name)
             if not contacts:
-                return AgentResult(content=f"I don't know anyone named '{name}'.", agent=self.name)
-            lines = []
+                return AgentResult(content=f"👤  I don't know anyone named '{name}'.", agent=self.name)
+            from baybot.formatter import key_value, header, divider
+            blocks = []
             for c in contacts:
-                parts = [f"**{c.name}**"]
+                pairs = [("Name", c.name)]
                 if c.email:
-                    parts.append(f"Email: {c.email}")
+                    pairs.append(("Email", c.email))
                 if c.phone:
-                    parts.append(f"Phone: {c.phone}")
+                    pairs.append(("Phone", c.phone))
                 if c.organization:
-                    parts.append(f"Org: {c.organization}")
+                    pairs.append(("Org", c.organization))
                 if c.aliases:
-                    parts.append(f"Aliases: {', '.join(c.aliases)}")
-                parts.append(f"Used {c.frequency} times")
-                lines.append(" | ".join(parts))
-            return AgentResult(content="\n".join(lines), agent=self.name)
+                    pairs.append(("Aliases", ", ".join(c.aliases)))
+                pairs.append(("Used", f"{c.frequency} time{'s' if c.frequency != 1 else ''}"))
+                blocks.append(key_value(pairs))
+            content = header(f"Contact: {contacts[0].name}", "👤") + "\n\n" + f"\n{divider(30)}\n".join(blocks)
+            return AgentResult(content=content, agent=self.name)
 
         # ── "export contacts" / "import contacts" ─────────────────────
         if "export contacts" in lowered:
@@ -408,12 +415,8 @@ class MemoryAgent(BaseAgent):
         total = self.finance_store.total()
         if not summary:
             return AgentResult(content="No finance entries yet.", agent=self.name)
-        lines = ["Spending summary:"]
-        for category, cat_total in sorted(summary.items()):
-            lines.append(f"  {category}: ₹{cat_total:.2f}")
-        lines.append(f"  ─────────────")
-        lines.append(f"  Total:    ₹{total:.2f}")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+        from baybot.formatter import fmt_spending_summary
+        return AgentResult(content=fmt_spending_summary(summary, total), agent=self.name)
 
     def _collection_for(self, content: str) -> str:
         lowered = content.lower()
@@ -436,23 +439,36 @@ class MemoryAgent(BaseAgent):
         entities.extend(re.findall(r"\b[A-Z][a-z]+ [A-Z][a-z]+\b", text))
         return list(set(entities))[:10]
 
+    def _expense_category(self, description: str) -> str:
+        lowered = description.lower()
+        if any(w in lowered for w in ["food", "lunch", "dinner", "coffee", "snack", "restaurant", "breakfast"]):
+            return "food"
+        if any(w in lowered for w in ["bus", "train", "cab", "taxi", "fuel", "uber", "ola", "metro"]):
+            return "transport"
+        if any(w in lowered for w in ["bill", "electric", "wifi", "water", "rent", "internet"]):
+            return "utilities"
+        if any(w in lowered for w in ["course", "book", "exam", "tuition", "class", "study"]):
+            return "education"
+        if any(w in lowered for w in ["medicine", "doctor", "hospital", "pharmacy", "health"]):
+            return "health"
+        return "misc"
+
     def _parse_expense(self, text: str) -> tuple[float, str, str] | None:
+        currency = r"(?:inr|rs\.?|rupees?|" + "\u20b9" + r"|\$|usd)"
+        bought_match = re.search(
+            rf"(?:bought|purchased)\s+(.+?)\s+(?:for|at)\s+(?:{currency}\s*)?([0-9]+(?:\.[0-9]+)?)\s*(?:{currency})?",
+            text,
+            flags=re.I,
+        )
+        if bought_match:
+            description = bought_match.group(1).strip().rstrip(".")
+            amount = float(bought_match.group(2))
+            return amount, description, self._expense_category(description)
+
         pattern = r"(?:spent|paid)\s+(?:inr|rs\.?|\$|usd|₹)?\s*([0-9]+(?:\.[0-9]+)?)\s+(?:on|for)\s+(.+)"
         match = re.search(pattern, text, flags=re.I)
         if not match:
             return None
         amount = float(match.group(1))
         description = match.group(2).strip().rstrip(".")
-        lowered = description.lower()
-        category = "misc"
-        if any(w in lowered for w in ["food", "lunch", "dinner", "coffee", "snack", "restaurant", "breakfast"]):
-            category = "food"
-        elif any(w in lowered for w in ["bus", "train", "cab", "taxi", "fuel", "uber", "ola", "metro"]):
-            category = "transport"
-        elif any(w in lowered for w in ["bill", "electric", "wifi", "water", "rent", "internet"]):
-            category = "utilities"
-        elif any(w in lowered for w in ["course", "book", "exam", "tuition", "class", "study"]):
-            category = "education"
-        elif any(w in lowered for w in ["medicine", "doctor", "hospital", "pharmacy", "health"]):
-            category = "health"
-        return amount, description, category
+        return amount, description, self._expense_category(description)

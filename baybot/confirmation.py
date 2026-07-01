@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .action_ledger import ActionLedger
+from .formatter import fmt_confirmation_required
 from .models import ActionRecord, HighRiskAction
 
 
@@ -9,12 +10,7 @@ class ConfirmationGate:
         self.ledger = ledger
 
     def explain(self, action: HighRiskAction) -> str:
-        return (
-            f"Confirmation required: {action.description}\n"
-            f"Scope: {action.scope}\n"
-            f"Impact: {action.impact}\n"
-            "Type YES to continue."
-        )
+        return fmt_confirmation_required(action.description, action.impact)
 
     def request(
         self,

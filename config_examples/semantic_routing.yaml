@@ -1,0 +1,49 @@
+# Semantic Routing Configuration Example
+# Add this section to your config.yaml to customize semantic routing behavior
+
+routing:
+  # Minimum cosine similarity score (0.0-1.0) required for direct embedding routing
+  # Higher values = more conservative, more LLM fallbacks
+  # Lower values = more aggressive, potential misroutes
+  # Default: 0.75 (recommended starting point)
+  similarity_threshold: 0.75
+  
+  # Minimum margin between top 2 candidates required for direct routing
+  # Higher values = need clearer winner to avoid LLM fallback
+  # Lower values = more direct routing, potential ambiguity issues
+  # Default: 0.08 (recommended starting point)
+  margin_threshold: 0.08
+  
+  # Number of top candidate agents to send to LLM when fallback is needed
+  # Higher values = more context for LLM but more tokens used
+  # Lower values = faster LLM calls but less context
+  # Default: 3 (good balance)
+  top_k_candidates: 3
+  
+  # Whether to give small score boost for exact keyword matches
+  # Helps bridge semantic and keyword routing approaches
+  # Default: true (recommended)
+  enable_keyword_boost: true
+  
+  # Whether to cache agent capability embeddings to disk
+  # Significant startup time savings after first run
+  # Default: true (recommended)
+  cache_embeddings: true
+
+# Example tuning scenarios:
+
+# Conservative (fewer errors, more LLM usage):
+# routing:
+#   similarity_threshold: 0.8
+#   margin_threshold: 0.12
+
+# Aggressive (faster, more direct routing, potential errors):  
+# routing:
+#   similarity_threshold: 0.65
+#   margin_threshold: 0.05
+
+# Performance-focused (minimize LLM calls):
+# routing:
+#   similarity_threshold: 0.7
+#   margin_threshold: 0.06
+#   top_k_candidates: 2

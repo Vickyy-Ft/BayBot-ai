@@ -1,0 +1,2090 @@
+{
+  "timestamp": "20260618_231412",
+  "similarity_threshold": 0.42,
+  "margin_threshold": 0.05,
+  "total": 92,
+  "correct": 79,
+  "accuracy": 0.8587,
+  "passed": true,
+  "results": [
+    {
+      "query": "send an email to john@example.com",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.7389,
+      "margin": 0.2429,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "Raw email address present",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.7389
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.496
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4632
+        }
+      ]
+    },
+    {
+      "query": "check my inbox",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "NONE",
+      "top_score": 0.4864,
+      "margin": 0.0237,
+      "decision_method": "failed",
+      "correct": false,
+      "category": "direct",
+      "notes": "Explicit inbox keyword",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4864
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4628
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4018
+        }
+      ]
+    },
+    {
+      "query": "compose an email to alice about the report",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.6004,
+      "margin": 0.1876,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "Compose keyword",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.6004
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.4128
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.403
+        }
+      ]
+    },
+    {
+      "query": "say hi to jisha",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "Real failure case - no email keyword",
+      "top3": []
+    },
+    {
+      "query": "say hi to sivappu",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "Real failure case",
+      "top3": []
+    },
+    {
+      "query": "tell harish about the conference",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "tell = send message",
+      "top3": []
+    },
+    {
+      "query": "send mom a birthday message",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.5228,
+      "margin": 0.0971,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "No email keyword, colloquial",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.5228
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4257
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4023
+        }
+      ]
+    },
+    {
+      "query": "wish priya happy birthday",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "wish = greeting email",
+      "top3": []
+    },
+    {
+      "query": "message bob about the project deadline",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "message as verb",
+      "top3": []
+    },
+    {
+      "query": "draft a message to the team about the launch",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "draft keyword",
+      "top3": []
+    },
+    {
+      "query": "remind me to email John tomorrow",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.5703,
+      "margin": 0.1357,
+      "decision_method": "embedding",
+      "correct": false,
+      "category": "near_miss",
+      "notes": "remind = calendar, not email",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.5703
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4346
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4062
+        }
+      ]
+    },
+    {
+      "query": "do I have any unread messages",
+      "expected_agent": "EMAIL_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.4592,
+      "margin": 0.0243,
+      "decision_method": "llm_fallback",
+      "correct": false,
+      "category": "near_miss",
+      "notes": "messages could be chat but maps to email here",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4592
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4349
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4262
+        }
+      ]
+    },
+    {
+      "query": "schedule a meeting with Alice tomorrow",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "schedule keyword",
+      "top3": []
+    },
+    {
+      "query": "create a calendar event for 3pm",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "explicit calendar",
+      "top3": []
+    },
+    {
+      "query": "book a meeting with the team next Monday",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "book meeting",
+      "top3": []
+    },
+    {
+      "query": "what am I doing tomorrow",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.4813,
+      "margin": 0.0064,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "implicit calendar query",
+      "top3": [
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4813
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4749
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4631
+        }
+      ]
+    },
+    {
+      "query": "when is my next free slot this week",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.4747,
+      "margin": 0.0275,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "availability query",
+      "top3": [
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4747
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.4472
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.4397
+        }
+      ]
+    },
+    {
+      "query": "set up a call with the client on Friday",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.5212,
+      "margin": 0.0209,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "set up call = schedule",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.5212
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.5002
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4745
+        }
+      ]
+    },
+    {
+      "query": "am I free at 2pm today",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.4658,
+      "margin": 0.0834,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "availability check",
+      "top3": [
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4658
+        },
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.3824
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.382
+        }
+      ]
+    },
+    {
+      "query": "add an appointment for the dentist next week",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "appointment keyword",
+      "top3": []
+    },
+    {
+      "query": "remind me to call mom at 5pm",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.4647,
+      "margin": 0.012,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "near_miss",
+      "notes": "remind me = calendar not memory",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4647
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4526
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4436
+        }
+      ]
+    },
+    {
+      "query": "block out Friday afternoon for deep work",
+      "expected_agent": "CALENDAR_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.4468,
+      "margin": 0.0028,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "blocking time = scheduling",
+      "top3": [
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4468
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4439
+        },
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.42
+        }
+      ]
+    },
+    {
+      "query": "remember that I prefer dark mode",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.4318,
+      "margin": 0.0273,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "remember keyword",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4318
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4045
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.3824
+        }
+      ]
+    },
+    {
+      "query": "what did I buy last week",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.4354,
+      "margin": 0.0437,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "Real failure case - no expense keyword",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4354
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.3918
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.3894
+        }
+      ]
+    },
+    {
+      "query": "how much did I spend this month",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.4565,
+      "margin": 0.1131,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "finance keyword",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4565
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.3434
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.319
+        }
+      ]
+    },
+    {
+      "query": "add a new contact tharan 24eca33@karpagamtech.ac.in",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "Real failure case - contact save",
+      "top3": []
+    },
+    {
+      "query": "set a new contact harish as 24ita16@karpagamtech.ac.in",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "Real failure case with 'as' connector",
+      "top3": []
+    },
+    {
+      "query": "who is vishnu priya",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "contact lookup",
+      "top3": []
+    },
+    {
+      "query": "what are my expenses this month",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.5216,
+      "margin": 0.0845,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "paraphrased spending query",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.5216
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4371
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4119
+        }
+      ]
+    },
+    {
+      "query": "save my food preference as vegetarian",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.414,
+      "margin": 0.0376,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "save preference",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.414
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.3765
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.3678
+        }
+      ]
+    },
+    {
+      "query": "I spent 500 on groceries today",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.4522,
+      "margin": 0.0979,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "expense logging",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4522
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.3543
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.3543
+        }
+      ]
+    },
+    {
+      "query": "what do I usually have for breakfast",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "NONE",
+      "top_score": 0.4375,
+      "margin": 0.0042,
+      "decision_method": "failed",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "preference recall",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4375
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4333
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.3979
+        }
+      ]
+    },
+    {
+      "query": "delete contact bob",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "contact delete",
+      "top3": []
+    },
+    {
+      "query": "show all my contacts",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.6703,
+      "margin": 0.2052,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "list contacts",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.6703
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4651
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4359
+        }
+      ]
+    },
+    {
+      "query": "what was the last thing I asked you to remember",
+      "expected_agent": "MEMORY_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.5336,
+      "margin": 0.0605,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "memory recall",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.5336
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4731
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4252
+        }
+      ]
+    },
+    {
+      "query": "take a screenshot",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "screenshot keyword",
+      "top3": []
+    },
+    {
+      "query": "what's on my screen right now",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.5882,
+      "margin": 0.0919,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "look at screen",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.5882
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4963
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4782
+        }
+      ]
+    },
+    {
+      "query": "capture my screen",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.6569,
+      "margin": 0.1619,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "capture keyword",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.6569
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4949
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4452
+        }
+      ]
+    },
+    {
+      "query": "take a picture of my monitor",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.5474,
+      "margin": 0.1062,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "Real case - picture of screen",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.5474
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4412
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4238
+        }
+      ]
+    },
+    {
+      "query": "what does my screen show",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.5795,
+      "margin": 0.0908,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "visual query",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.5795
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4887
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.4455
+        }
+      ]
+    },
+    {
+      "query": "read the text on my screen",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.5752,
+      "margin": 0.0606,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "OCR intent",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.5752
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.5145
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.4674
+        }
+      ]
+    },
+    {
+      "query": "describe what's visible on my display",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.553,
+      "margin": 0.0903,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "visual analysis",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.553
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4628
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4517
+        }
+      ]
+    },
+    {
+      "query": "screenshot the current window",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": true,
+      "category": "direct",
+      "notes": "direct screenshot",
+      "top3": []
+    },
+    {
+      "query": "take a photo",
+      "expected_agent": "VISION_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.5498,
+      "margin": 0.1094,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "near_miss",
+      "notes": "photo without context = vision/screenshot",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.5498
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4404
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4011
+        }
+      ]
+    },
+    {
+      "query": "upload this file to google drive",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "DRIVE_AGENT",
+      "top_score": 0.7704,
+      "margin": 0.3393,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "drive keyword",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.7704
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4311
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4132
+        }
+      ]
+    },
+    {
+      "query": "find my presentation on drive",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "DRIVE_AGENT",
+      "top_score": 0.5648,
+      "margin": 0.0823,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "search drive",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.5648
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4825
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4661
+        }
+      ]
+    },
+    {
+      "query": "download the report from drive",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "DRIVE_AGENT",
+      "top_score": 0.6215,
+      "margin": 0.1599,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "download from drive",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.6215
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4616
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4488
+        }
+      ]
+    },
+    {
+      "query": "summarize the PDF in my drive",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "DRIVE_AGENT",
+      "top_score": 0.699,
+      "margin": 0.2214,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "summarize document in drive",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.699
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4776
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.4714
+        }
+      ]
+    },
+    {
+      "query": "create a folder called Projects in drive",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "DRIVE_AGENT",
+      "top_score": 0.636,
+      "margin": 0.0792,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "create folder",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.636
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.5568
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.5518
+        }
+      ]
+    },
+    {
+      "query": "what files do I have in google drive",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "DRIVE_AGENT",
+      "top_score": 0.7297,
+      "margin": 0.3058,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "list drive contents",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.7297
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4239
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4217
+        }
+      ]
+    },
+    {
+      "query": "share the budget sheet with alice",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "MEMORY_AGENT",
+      "top_score": 0.4848,
+      "margin": 0.0264,
+      "decision_method": "llm_fallback",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "share = drive operation",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4848
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.4584
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4495
+        }
+      ]
+    },
+    {
+      "query": "read the document called meeting notes",
+      "expected_agent": "DRIVE_AGENT",
+      "actual_agent": "CALENDAR_AGENT",
+      "top_score": 0.0,
+      "margin": 0.0,
+      "decision_method": "priority",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "read document = drive",
+      "top3": []
+    },
+    {
+      "query": "open notepad",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "PC_CONTROL_AGENT",
+      "top_score": 0.5917,
+      "margin": 0.0891,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "open application",
+      "top3": [
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.5917
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.5027
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4472
+        }
+      ]
+    },
+    {
+      "query": "create a new file called notes.txt on the desktop",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "PC_CONTROL_AGENT",
+      "top_score": 0.6452,
+      "margin": 0.1571,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "file creation",
+      "top3": [
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.6452
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.4882
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4596
+        }
+      ]
+    },
+    {
+      "query": "run the build script",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.465,
+      "margin": 0.0074,
+      "decision_method": "llm_fallback",
+      "correct": false,
+      "category": "direct",
+      "notes": "shell command",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.465
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4576
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.3866
+        }
+      ]
+    },
+    {
+      "query": "open chrome and go to gmail",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "EMAIL_AGENT",
+      "top_score": 0.6276,
+      "margin": 0.0996,
+      "decision_method": "embedding",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "open browser",
+      "top3": [
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.6276
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.528
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4656
+        }
+      ]
+    },
+    {
+      "query": "close all open windows",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "PC_CONTROL_AGENT",
+      "top_score": 0.5419,
+      "margin": 0.0655,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "window management",
+      "top3": [
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.5419
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.4765
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4467
+        }
+      ]
+    },
+    {
+      "query": "show me what's in the downloads folder",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "DRIVE_AGENT",
+      "top_score": 0.5546,
+      "margin": 0.0885,
+      "decision_method": "embedding",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "file system browse",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.5546
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.466
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4596
+        }
+      ]
+    },
+    {
+      "query": "delete the temp files from my desktop",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "PC_CONTROL_AGENT",
+      "top_score": 0.5718,
+      "margin": 0.1318,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "file deletion",
+      "top3": [
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.5718
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.44
+        },
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.4292
+        }
+      ]
+    },
+    {
+      "query": "launch spotify",
+      "expected_agent": "PC_CONTROL_AGENT",
+      "actual_agent": "PC_CONTROL_AGENT",
+      "top_score": 0.4747,
+      "margin": 0.003,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "launch app",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.4747
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4717
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4686
+        }
+      ]
+    },
+    {
+      "query": "turn on the living room lights",
+      "expected_agent": "HOME_ASSISTANT_AGENT",
+      "actual_agent": "HOME_ASSISTANT_AGENT",
+      "top_score": 0.6395,
+      "margin": 0.1856,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "home device control",
+      "top3": [
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.6395
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4539
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4513
+        }
+      ]
+    },
+    {
+      "query": "turn off the desk lamp",
+      "expected_agent": "HOME_ASSISTANT_AGENT",
+      "actual_agent": "HOME_ASSISTANT_AGENT",
+      "top_score": 0.5084,
+      "margin": 0.0007,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "light control",
+      "top3": [
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.5084
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.5076
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4286
+        }
+      ]
+    },
+    {
+      "query": "what is the temperature at home",
+      "expected_agent": "HOME_ASSISTANT_AGENT",
+      "actual_agent": "HOME_ASSISTANT_AGENT",
+      "top_score": 0.5153,
+      "margin": 0.1222,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "sensor query",
+      "top3": [
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.5153
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.3931
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.3743
+        }
+      ]
+    },
+    {
+      "query": "set the thermostat to 22 degrees",
+      "expected_agent": "HOME_ASSISTANT_AGENT",
+      "actual_agent": "HOME_ASSISTANT_AGENT",
+      "top_score": 0.434,
+      "margin": 0.0543,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "climate control",
+      "top3": [
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.434
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.3798
+        },
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.3728
+        }
+      ]
+    },
+    {
+      "query": "is the front door locked",
+      "expected_agent": "HOME_ASSISTANT_AGENT",
+      "actual_agent": "HOME_ASSISTANT_AGENT",
+      "top_score": 0.3993,
+      "margin": 0.0363,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "security sensor check",
+      "top3": [
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.3993
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.3631
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.3585
+        }
+      ]
+    },
+    {
+      "query": "dim the bedroom lights to 50 percent",
+      "expected_agent": "HOME_ASSISTANT_AGENT",
+      "actual_agent": "HOME_ASSISTANT_AGENT",
+      "top_score": 0.5367,
+      "margin": 0.1244,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "dimmer control",
+      "top3": [
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.5367
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4123
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.3783
+        }
+      ]
+    },
+    {
+      "query": "turn everything off before I sleep",
+      "expected_agent": "HOME_ASSISTANT_AGENT",
+      "actual_agent": "HOME_ASSISTANT_AGENT",
+      "top_score": 0.5017,
+      "margin": 0.088,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "bulk device control",
+      "top3": [
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.5017
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4137
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4135
+        }
+      ]
+    },
+    {
+      "query": "search the web for python best practices",
+      "expected_agent": "RESEARCH_AGENT",
+      "actual_agent": "RESEARCH_AGENT",
+      "top_score": 0.5809,
+      "margin": 0.0606,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "web search",
+      "top3": [
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.5809
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.5203
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4851
+        }
+      ]
+    },
+    {
+      "query": "what is the latest version of tensorflow",
+      "expected_agent": "RESEARCH_AGENT",
+      "actual_agent": "VISION_AGENT",
+      "top_score": 0.4666,
+      "margin": 0.0048,
+      "decision_method": "llm_fallback",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "current info lookup",
+      "top3": [
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.4666
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4618
+        },
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4356
+        }
+      ]
+    },
+    {
+      "query": "find information about machine learning courses",
+      "expected_agent": "RESEARCH_AGENT",
+      "actual_agent": "STUDY_MODE_AGENT",
+      "top_score": 0.5359,
+      "margin": 0.0382,
+      "decision_method": "llm_fallback",
+      "correct": false,
+      "category": "direct",
+      "notes": "information gathering",
+      "top3": [
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.5359
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4977
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.4728
+        }
+      ]
+    },
+    {
+      "query": "look up the weather forecast for tomorrow",
+      "expected_agent": "RESEARCH_AGENT",
+      "actual_agent": "NONE",
+      "top_score": 0.4801,
+      "margin": 0.0481,
+      "decision_method": "failed",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "external data lookup",
+      "top3": [
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4801
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.432
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4309
+        }
+      ]
+    },
+    {
+      "query": "research competitors for our product",
+      "expected_agent": "RESEARCH_AGENT",
+      "actual_agent": "RESEARCH_AGENT",
+      "top_score": 0.6241,
+      "margin": 0.1198,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "research task",
+      "top3": [
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.6241
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.5043
+        },
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.4737
+        }
+      ]
+    },
+    {
+      "query": "write a python function to sort a list",
+      "expected_agent": "CODING_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.4456,
+      "margin": 0.0267,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "code generation",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.4456
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4189
+        },
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.4183
+        }
+      ]
+    },
+    {
+      "query": "debug this javascript error",
+      "expected_agent": "CODING_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.5389,
+      "margin": 0.1244,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "debugging",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.5389
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4145
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.3961
+        }
+      ]
+    },
+    {
+      "query": "what does this code do",
+      "expected_agent": "CODING_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.6166,
+      "margin": 0.1036,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "code explanation",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.6166
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.513
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4972
+        }
+      ]
+    },
+    {
+      "query": "help me fix the bug in my script",
+      "expected_agent": "CODING_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.5716,
+      "margin": 0.1013,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "debug help",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.5716
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4703
+        },
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4617
+        }
+      ]
+    },
+    {
+      "query": "generate a SQL query to find duplicates",
+      "expected_agent": "CODING_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.4754,
+      "margin": 0.0061,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "SQL generation",
+      "top3": [
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4754
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.4693
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4323
+        }
+      ]
+    },
+    {
+      "query": "review my code for security issues",
+      "expected_agent": "CODING_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.6154,
+      "margin": 0.1187,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "code review",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.6154
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4968
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.485
+        }
+      ]
+    },
+    {
+      "query": "create a study plan for my exam next week",
+      "expected_agent": "STUDY_MODE_AGENT",
+      "actual_agent": "STUDY_MODE_AGENT",
+      "top_score": 0.5512,
+      "margin": 0.0613,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "direct",
+      "notes": "study planning",
+      "top3": [
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.5512
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4899
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4152
+        }
+      ]
+    },
+    {
+      "query": "start a pomodoro session",
+      "expected_agent": "STUDY_MODE_AGENT",
+      "actual_agent": "STUDY_MODE_AGENT",
+      "top_score": 0.4598,
+      "margin": 0.0079,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "pomodoro = study mode",
+      "top3": [
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4598
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4518
+        },
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.4435
+        }
+      ]
+    },
+    {
+      "query": "help me learn python",
+      "expected_agent": "STUDY_MODE_AGENT",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.5197,
+      "margin": 0.05,
+      "decision_method": "embedding",
+      "correct": false,
+      "category": "paraphrase",
+      "notes": "learning request",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.5197
+        },
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.4697
+        },
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4059
+        }
+      ]
+    },
+    {
+      "query": "I want to focus and study for 2 hours",
+      "expected_agent": "STUDY_MODE_AGENT",
+      "actual_agent": "STUDY_MODE_AGENT",
+      "top_score": 0.5633,
+      "margin": 0.0734,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "study session request",
+      "top3": [
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.5633
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.49
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.489
+        }
+      ]
+    },
+    {
+      "query": "automate backing up my files every night",
+      "expected_agent": "AUTOMATION_AGENT",
+      "actual_agent": "AUTOMATION_AGENT",
+      "top_score": 0.5518,
+      "margin": 0.0182,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "automation task",
+      "top3": [
+        {
+          "agent": "DRIVE_AGENT",
+          "score": 0.5518
+        },
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.5336
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.5293
+        }
+      ]
+    },
+    {
+      "query": "create a workflow to send weekly reports",
+      "expected_agent": "AUTOMATION_AGENT",
+      "actual_agent": "AUTOMATION_AGENT",
+      "top_score": 0.6084,
+      "margin": 0.0067,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "workflow creation",
+      "top3": [
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.6084
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.6016
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.5156
+        }
+      ]
+    },
+    {
+      "query": "run this script every day at 9am",
+      "expected_agent": "AUTOMATION_AGENT",
+      "actual_agent": "AUTOMATION_AGENT",
+      "top_score": 0.4789,
+      "margin": 0.0144,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "scheduled task",
+      "top3": [
+        {
+          "agent": "PC_CONTROL_AGENT",
+          "score": 0.4789
+        },
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.4645
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4637
+        }
+      ]
+    },
+    {
+      "query": "make a plan for launching the new feature",
+      "expected_agent": "PLANNER_AGENT",
+      "actual_agent": "PLANNER_AGENT",
+      "top_score": 0.4996,
+      "margin": 0.0214,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "direct",
+      "notes": "planning task",
+      "top3": [
+        {
+          "agent": "MEMORY_AGENT",
+          "score": 0.4996
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4782
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.4595
+        }
+      ]
+    },
+    {
+      "query": "help me break down this project into tasks",
+      "expected_agent": "PLANNER_AGENT",
+      "actual_agent": "PLANNER_AGENT",
+      "top_score": 0.6998,
+      "margin": 0.1551,
+      "decision_method": "embedding",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "task breakdown",
+      "top3": [
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.6998
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.5447
+        },
+        {
+          "agent": "AUTOMATION_AGENT",
+          "score": 0.5367
+        }
+      ]
+    },
+    {
+      "query": "what should I prioritize this week",
+      "expected_agent": "PLANNER_AGENT",
+      "actual_agent": "PLANNER_AGENT",
+      "top_score": 0.4872,
+      "margin": 0.0241,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "paraphrase",
+      "notes": "priority planning",
+      "top3": [
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.4872
+        },
+        {
+          "agent": "CALENDAR_AGENT",
+          "score": 0.4631
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4453
+        }
+      ]
+    },
+    {
+      "query": "do something",
+      "expected_agent": "NONE",
+      "actual_agent": "NONE",
+      "top_score": 0.5688,
+      "margin": 0.0191,
+      "decision_method": "failed",
+      "correct": true,
+      "category": "ambiguous",
+      "notes": "too vague, no agent should win confidently",
+      "top3": [
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.5688
+        },
+        {
+          "agent": "EMAIL_AGENT",
+          "score": 0.5497
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.5482
+        }
+      ]
+    },
+    {
+      "query": "help",
+      "expected_agent": "NONE",
+      "actual_agent": "NONE",
+      "top_score": 0.6121,
+      "margin": 0.0208,
+      "decision_method": "failed",
+      "correct": true,
+      "category": "ambiguous",
+      "notes": "completely ambiguous",
+      "top3": [
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.6121
+        },
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.5912
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.5876
+        }
+      ]
+    },
+    {
+      "query": "what do you think about AI",
+      "expected_agent": "NONE",
+      "actual_agent": "NONE",
+      "top_score": 0.4968,
+      "margin": 0.0035,
+      "decision_method": "failed",
+      "correct": true,
+      "category": "ambiguous",
+      "notes": "general conversation, not agent task",
+      "top3": [
+        {
+          "agent": "VISION_AGENT",
+          "score": 0.4968
+        },
+        {
+          "agent": "HOME_ASSISTANT_AGENT",
+          "score": 0.4933
+        },
+        {
+          "agent": "RESEARCH_AGENT",
+          "score": 0.4476
+        }
+      ]
+    },
+    {
+      "query": "can you assist me with work",
+      "expected_agent": "NONE",
+      "actual_agent": "CODING_AGENT",
+      "top_score": 0.6122,
+      "margin": 0.0067,
+      "decision_method": "llm_fallback",
+      "correct": true,
+      "category": "ambiguous",
+      "notes": "vague work request",
+      "top3": [
+        {
+          "agent": "CODING_AGENT",
+          "score": 0.6122
+        },
+        {
+          "agent": "PLANNER_AGENT",
+          "score": 0.6055
+        },
+        {
+          "agent": "STUDY_MODE_AGENT",
+          "score": 0.585
+        }
+      ]
+    }
+  ]
+}

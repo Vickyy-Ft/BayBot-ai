@@ -184,6 +184,16 @@ class TestCreateEventParsing(unittest.TestCase):
         result = parser.parse("Create event Sprint review next Friday at 4pm")
         self.assertIsInstance(result, CreateEvent)
 
+    def test_set_meet_shorthand_with_oclock(self) -> None:
+        parser = _parser_no_llm()
+        result = parser.parse("set a meet at 9 o clock")
+        self.assertIsInstance(result, CreateEvent)
+        assert isinstance(result, CreateEvent)
+        self.assertNotEqual(result.start_time, "")
+        dt = datetime.fromisoformat(result.start_time)
+        self.assertGreater(dt, datetime.now().astimezone())
+        self.assertIn(dt.hour, {9, 21})
+
 
 class TestListEventsParsing(unittest.TestCase):
     def test_upcoming_events(self) -> None:
@@ -308,6 +318,22 @@ class TestSendEmailParsing(unittest.TestCase):
         assert isinstance(result, SendEmail)
         self.assertIn("bob@example.com", result.recipient)
 
+    def test_say_hi_to_single_name(self) -> None:
+        parser = _parser_no_llm()
+        result = parser.parse("say hi to harish")
+        self.assertIsInstance(result, SendEmail)
+        assert isinstance(result, SendEmail)
+        self.assertEqual(result.recipient, "harish")
+        self.assertEqual(result.body_hint, "hi")
+
+    def test_send_message_as_body_to_name(self) -> None:
+        parser = _parser_no_llm()
+        result = parser.parse("send a message as hi to jisha")
+        self.assertIsInstance(result, SendEmail)
+        assert isinstance(result, SendEmail)
+        self.assertEqual(result.recipient, "jisha")
+        self.assertEqual(result.body_hint, "hi")
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Edge cases – ambiguous / unknown inputs
@@ -398,6 +424,20 @@ class TestEdgeCases(unittest.TestCase):
         assert isinstance(result, CreateEvent)
         self.assertEqual(result.title, "Team sync")
         self.assertIn("Alice", result.attendees)
+
+    def test_llm_unknown_falls_back_to_regex(self) -> None:
+        import json
+        mock_llm = MagicMock()
+        mock_llm.is_available.return_value = True
+        mock_llm.chat.return_value = json.dumps({"intent": "Unknown"})
+        parser = CommandParser(llm=mock_llm)
+
+        result = parser.parse("say hi to harish")
+
+        self.assertIsInstance(result, SendEmail)
+        assert isinstance(result, SendEmail)
+        self.assertEqual(result.recipient, "harish")
+        self.assertEqual(result.body_hint, "hi")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -18,6 +18,8 @@ AgentName = Literal[
     "PC_CONTROL_AGENT",
     "VISION_AGENT",
     "AUTOMATION_AGENT",
+    "HOME_ASSISTANT_AGENT",
+    "STUDY_MODE_AGENT",
 ]
 
 MemoryType = Literal["episodic", "semantic", "procedural", "working"]
@@ -51,14 +53,20 @@ class AgentTask:
 @dataclass
 class HighRiskAction:
     type: Literal[
-        "file_delete",
         "send_email",
+        "calendar_reschedule",
+        "calendar_cancel",
+        "external_submit",
+        "file_delete",
+        "file_rename",
+        "file_move",
+        "folder_organize",
+        "drive_organize",
+        "batch_file_op",
+        "process_kill",
         "system_shutdown",
         "system_restart",
-        "batch_file_op",
         "purchase",
-        "process_kill",
-        "external_submit",
     ]
     description: str
     scope: str

@@ -198,6 +198,50 @@ def store_secret(name: str, value: str) -> int:
     return 0
 
 
+def reauth(service: str) -> int:
+    """Delete a stored OAuth token so the next request triggers a fresh login.
+
+    Supported service names: gmail, calendar, drive
+    (These map to the token names in config.google.*)
+    """
+    paths = get_paths()
+    paths.ensure()
+    config = load_config(paths)
+    store = CredentialStore(paths.credentials)
+
+    token_map = {
+        "gmail":    config.google.gmail_token_name,
+        "calendar": config.google.calendar_token_name,
+        "drive":    config.google.drive_token_name,
+        "all":      None,  # handled below
+    }
+
+    if service not in token_map:
+        print(_red(f"Unknown service '{service}'. Choose from: gmail, calendar, drive, all"))
+        return 1
+
+    if service == "all":
+        for svc_name, token_name in [
+            ("gmail",    config.google.gmail_token_name),
+            ("calendar", config.google.calendar_token_name),
+            ("drive",    config.google.drive_token_name),
+        ]:
+            deleted = store.delete(token_name)
+            status = _green("deleted") if deleted else _dim("not found")
+            print(f"  {svc_name:10s} token  →  {status}")
+        print(_green("\nAll Google tokens cleared. Next request will trigger re-authentication."))
+    else:
+        token_name = token_map[service]
+        deleted = store.delete(token_name)
+        if deleted:
+            print(_green(f"Cleared {service} token ('{token_name}')."))
+            print(f"Next time you use {service} BayBot will open a browser to log in.")
+        else:
+            print(_yellow(f"No stored token found for {service} ('{token_name}'). Nothing to clear."))
+
+    return 0
+
+
 def show_logs(lines: int = 30) -> int:
     paths = get_paths()
     for label, path in [("errors", paths.error_log), ("actions", paths.action_log)]:
@@ -338,6 +382,11 @@ def run_web(host: str = "127.0.0.1", port: int = 8000) -> int:
         print(_red("FastAPI/Uvicorn is not installed. Run: pip install -e .[web]"))
         return 1
     
+    import sys
+    if sys.platform == "win32":
+        import asyncio
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
     print(_bold(f"Starting BayBot web API on http://{host}:{port} ..."))
     uvicorn.run("baybot.api:app", host=host, port=port, log_level="info")
     return 0
@@ -482,6 +531,16 @@ def build_parser() -> argparse.ArgumentParser:
     secret_parser.add_argument("name")
     secret_parser.add_argument("value")
 
+    reauth_parser = subparsers.add_parser(
+        "reauth",
+        help="Clear a stored Google OAuth token to force re-authentication",
+    )
+    reauth_parser.add_argument(
+        "service",
+        choices=["gmail", "calendar", "drive", "all"],
+        help="Which Google service to re-authenticate (or 'all')",
+    )
+
     # ── Install subcommand ────────────────────────────────────────────────────
     install_parser = subparsers.add_parser(
         "install",
@@ -543,6 +602,8 @@ def main(argv: list[str] | None = None) -> int:
         return notify(args.title, " ".join(args.body))
     if args.command == "store-secret":
         return store_secret(args.name, args.value)
+    if args.command == "reauth":
+        return reauth(args.service)
     if args.command == "daemon":
         return daemon()
     if args.command == "web":

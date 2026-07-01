@@ -5,10 +5,12 @@ from datetime import datetime, timedelta, timezone
 
 from baybot.models import AgentResult, AgentTask, HighRiskAction
 from baybot.nlp.command_parser import (
+    CancelEvent,
     CheckConflicts,
     CommandParser,
     CreateEvent,
     ListEvents,
+    RescheduleEvent,
 )
 from baybot.services.google import CalendarService
 from baybot.stores.contacts import ContactStore
@@ -33,6 +35,7 @@ def _parse_natural_datetime(text: str) -> datetime | None:
     # Extract time component.
     time_match = re.search(r"(\d{1,2}):(\d{2})", lowered)
     ampm_match = re.search(r"(\d{1,2})\s*(am|pm)", lowered)
+    oclock_match = re.search(r"(\d{1,2})\s*o\s*'?clock", lowered)
     hour, minute = now.hour, 0
     if time_match:
         hour, minute = int(time_match.group(1)), int(time_match.group(2))
@@ -43,8 +46,14 @@ def _parse_natural_datetime(text: str) -> datetime | None:
         if ampm_match.group(2) == "am" and hour == 12:
             hour = 0
         minute = 0
+    elif oclock_match:
+        hour = int(oclock_match.group(1))
+        if 1 <= hour <= 7:
+            hour += 12
+        minute = 0
 
     # Extract date component.
+    time_only = False
     if "today" in lowered:
         target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     elif "tomorrow" in lowered:
@@ -77,10 +86,17 @@ def _parse_natural_datetime(text: str) -> datetime | None:
             except ValueError:
                 pass
         # No date component found — assume today.
-        if time_match or ampm_match:
+        if time_match or ampm_match or oclock_match:
             target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            time_only = True
         else:
             return None
+    if time_only and target <= now:
+        if oclock_match and not ampm_match and hour < 12:
+            evening = target + timedelta(hours=12)
+            target = evening if evening > now else target + timedelta(days=1)
+        else:
+            target = target + timedelta(days=1)
     return target
 
 
@@ -110,6 +126,8 @@ class CalendarAgent(BaseAgent):
             "calendar", "meeting", "event", "reminder", "tomorrow",
             "schedule call", "what's on my calendar", "free time",
             "appointment", "upcoming events",
+            "reschedule", "reschedule meeting", "move my meeting",
+            "cancel meeting", "cancel event", "delete meeting",
         ]
 
     def execute(self, task: AgentTask) -> AgentResult:
@@ -128,6 +146,12 @@ class CalendarAgent(BaseAgent):
         if isinstance(intent, CreateEvent):
             return self._handle_create_event_from_intent(intent)
 
+        if isinstance(intent, RescheduleEvent):
+            return self._handle_reschedule(intent)
+
+        if isinstance(intent, CancelEvent):
+            return self._handle_cancel(intent)
+
         # ── Legacy keyword fallback ────────────────────────────────────
         return self._keyword_dispatch(task)
 
@@ -144,11 +168,9 @@ class CalendarAgent(BaseAgent):
         if not events:
             scope = "today" if days == 1 else "this week"
             return AgentResult(content=f"No upcoming calendar events {scope}.", agent=self.name)
-        lines = ["Upcoming events:"]
-        for event in events:
-            start = event.get("start", {}).get("dateTime") or event.get("start", {}).get("date")
-            lines.append(f"- {start}: {event.get('summary', '(no title)')}")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+        from baybot.formatter import fmt_calendar_events
+        scope = "Today's" if days == 1 else "This Week's"
+        return AgentResult(content=fmt_calendar_events(events, scope), agent=self.name)
 
     def _handle_check_conflicts(self, intent: CheckConflicts) -> AgentResult:
         if not self.calendar:
@@ -159,15 +181,8 @@ class CalendarAgent(BaseAgent):
             return AgentResult(content=f"Calendar read failed: {exc}", agent=self.name, error=str(exc))
         if not events:
             return AgentResult(content="Your calendar is clear — no conflicts found.", agent=self.name)
-        busy = []
-        for event in events:
-            start_str = event.get("start", {}).get("dateTime")
-            end_str = event.get("end", {}).get("dateTime")
-            if start_str and end_str:
-                busy.append(f"  {start_str} → {end_str}: {event.get('summary', '?')}")
-        lines = ["Busy slots:"] + busy
-        lines.append("You are free outside these times.")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+        from baybot.formatter import fmt_calendar_busy
+        return AgentResult(content=fmt_calendar_busy(events), agent=self.name)
 
     def _handle_create_event_from_intent(self, intent: CreateEvent) -> AgentResult:
         """Create an event from a structured CreateEvent intent."""
@@ -250,11 +265,21 @@ class CalendarAgent(BaseAgent):
             scope=f"{start_iso} to {end_iso}",
             impact="The calendar will be changed and attendees may be notified.",
         )
+        data_payload = {
+            "pending_tool": "calendar.create_event",
+            "summary": summary,
+            "start_iso": start_iso,
+            "end_iso": end_iso,
+            "description": description,
+        }
+        if intent.recurrence:
+            data_payload["recurrence"] = intent.recurrence
+            
         return AgentResult(
             content="Calendar write requires confirmation.",
             agent=self.name,
             high_risk_action=action,
-            data={"pending_tool": "calendar.create_event", "summary": summary, "start_iso": start_iso, "end_iso": end_iso, "description": description},
+            data=data_payload,
         )
 
     @staticmethod
@@ -283,11 +308,9 @@ class CalendarAgent(BaseAgent):
             if not events:
                 scope = "today" if days == 1 else "this week"
                 return AgentResult(content=f"No upcoming calendar events {scope}.", agent=self.name)
-            lines = ["Upcoming events:"]
-            for event in events:
-                start = event.get("start", {}).get("dateTime") or event.get("start", {}).get("date")
-                lines.append(f"- {start}: {event.get('summary', '(no title)')}")
-            return AgentResult(content="\n".join(lines), agent=self.name)
+            from baybot.formatter import fmt_calendar_events
+            scope_label = "Today's" if days == 1 else "This Week's"
+            return AgentResult(content=fmt_calendar_events(events, scope_label), agent=self.name)
 
         # Free time / availability.
         if "free" in lowered or "available" in lowered or "open slot" in lowered:
@@ -299,15 +322,8 @@ class CalendarAgent(BaseAgent):
                 return AgentResult(content=f"Calendar read failed: {exc}", agent=self.name, error=str(exc))
             if not events:
                 return AgentResult(content="Your calendar is clear today — all slots are free.", agent=self.name)
-            busy = []
-            for event in events:
-                start_str = event.get("start", {}).get("dateTime")
-                end_str = event.get("end", {}).get("dateTime")
-                if start_str and end_str:
-                    busy.append(f"  {start_str} → {end_str}: {event.get('summary', '?')}")
-            lines = ["Busy slots today:"] + busy
-            lines.append("You are free outside these times.")
-            return AgentResult(content="\n".join(lines), agent=self.name)
+            from baybot.formatter import fmt_calendar_busy
+            return AgentResult(content=fmt_calendar_busy(events), agent=self.name)
 
         # Create event.
         if any(word in lowered for word in ["create", "add", "schedule", "book", "set"]):
@@ -337,11 +353,170 @@ class CalendarAgent(BaseAgent):
             )
 
         return AgentResult(
-            content="Calendar agent supports: upcoming events, free time queries, and event creation.",
+            content="Calendar agent supports: upcoming events, free time queries, event creation, rescheduling, and cancellation.",
             agent=self.name,
         )
 
-    def create_confirmed(self, summary: str, start_iso: str, end_iso: str, description: str = "") -> str:
+    # ── Reschedule / Cancel handlers ────────────────────────────────────
+
+    def _handle_reschedule(self, intent: RescheduleEvent) -> AgentResult:
+        """Find the target event and stage a reschedule for confirmation."""
+        if not self.calendar:
+            return AgentResult(content="Google Calendar service is not configured.", agent=self.name)
+
+        keyword = intent.event_keyword.strip()
+        if not keyword:
+            return AgentResult(
+                content="Please specify which event to reschedule, e.g. 'reschedule standup to 5pm'.",
+                agent=self.name,
+            )
+        if not intent.new_start_time:
+            return AgentResult(
+                content=f"Please specify the new time, e.g. 'reschedule {keyword} to 3pm tomorrow'.",
+                agent=self.name,
+            )
+
+        try:
+            events = self.calendar.find_events(keyword)
+        except Exception as exc:
+            return AgentResult(content=f"Calendar search failed: {exc}", agent=self.name, error=str(exc))
+
+        if not events:
+            return AgentResult(
+                content=f"No upcoming event found matching '{keyword}'. Check your calendar and try again.",
+                agent=self.name,
+            )
+        if len(events) > 1:
+            lines = [f"Found {len(events)} events matching '{keyword}'. Please be more specific:"]
+            for e in events:
+                start = e.get("start", {}).get("dateTime", "?")
+                lines.append(f"  - {start}: {e.get('summary', '?')}")
+            return AgentResult(content="\n".join(lines), agent=self.name)
+
+        target = events[0]
+        event_id = target["id"]
+        summary = target.get("summary", "(no title)")
+        old_start = target.get("start", {}).get("dateTime", "?")
+
+        new_start_iso = intent.new_start_time
+        if not self._looks_like_iso(new_start_iso):
+            from baybot.nlp.command_parser import _resolve_date_string
+            new_start_iso = _resolve_date_string(new_start_iso)
+
+        # Calculate new end: preserve original duration if possible.
+        new_end_iso = intent.new_end_time
+        if not new_end_iso:
+            old_end = target.get("end", {}).get("dateTime", "")
+            try:
+                orig_dur = datetime.fromisoformat(old_end) - datetime.fromisoformat(old_start)
+                new_end_iso = (datetime.fromisoformat(new_start_iso) + orig_dur).isoformat()
+            except Exception:
+                new_end_iso = (datetime.fromisoformat(new_start_iso) + timedelta(hours=1)).isoformat()
+
+        # Conflict check for the new time slot
+        conflict_msg = ""
+        try:
+            upcoming = self.calendar.upcoming(days=30)
+            new_start_dt = datetime.fromisoformat(new_start_iso)
+            new_end_dt = datetime.fromisoformat(new_end_iso)
+            conflicts = []
+            for e in upcoming:
+                if e["id"] == event_id:
+                    continue
+                e_start_str = e.get("start", {}).get("dateTime")
+                e_end_str = e.get("end", {}).get("dateTime")
+                if e_start_str and e_end_str:
+                    try:
+                        e_s = datetime.fromisoformat(e_start_str)
+                        e_e = datetime.fromisoformat(e_end_str)
+                        if new_start_dt < e_e and new_end_dt > e_s:
+                            conflicts.append(e.get("summary", "?"))
+                    except ValueError:
+                        pass
+            if conflicts:
+                conflict_msg = f"  ⚠️ Warning: This overlaps with {', '.join(conflicts)}!\n"
+        except Exception:
+            pass
+
+        action = HighRiskAction(
+            type="calendar_reschedule",
+            description=f"Reschedule '{summary}' from {old_start} to {new_start_iso}",
+            scope=event_id,
+            impact="The event will be moved; attendees may be notified by Google Calendar.",
+        )
+        from baybot.formatter import fmt_calendar_action
+        return AgentResult(
+            content=fmt_calendar_action(
+                "reschedule",
+                summary,
+                old_time=old_start,
+                new_time=new_start_iso,
+                conflict_msg=conflict_msg,
+            ),
+            agent=self.name,
+            high_risk_action=action,
+            data={
+                "pending_tool": "calendar.reschedule",
+                "event_id": event_id,
+                "new_start_iso": new_start_iso,
+                "new_end_iso": new_end_iso,
+                "summary": summary,
+            },
+        )
+
+    def _handle_cancel(self, intent: CancelEvent) -> AgentResult:
+        """Find the target event and stage a cancellation for confirmation."""
+        if not self.calendar:
+            return AgentResult(content="Google Calendar service is not configured.", agent=self.name)
+
+        keyword = intent.event_keyword.strip()
+        if not keyword:
+            return AgentResult(
+                content="Please specify which event to cancel, e.g. 'cancel the standup meeting'.",
+                agent=self.name,
+            )
+
+        try:
+            events = self.calendar.find_events(keyword)
+        except Exception as exc:
+            return AgentResult(content=f"Calendar search failed: {exc}", agent=self.name, error=str(exc))
+
+        if not events:
+            return AgentResult(
+                content=f"No upcoming event found matching '{keyword}'. Check your calendar and try again.",
+                agent=self.name,
+            )
+        if len(events) > 1:
+            lines = [f"Found {len(events)} events matching '{keyword}'. Please be more specific:"]
+            for e in events:
+                start = e.get("start", {}).get("dateTime", "?")
+                lines.append(f"  - {start}: {e.get('summary', '?')}")
+            return AgentResult(content="\n".join(lines), agent=self.name)
+
+        target = events[0]
+        event_id = target["id"]
+        summary = target.get("summary", "(no title)")
+        start = target.get("start", {}).get("dateTime", "?")
+
+        action = HighRiskAction(
+            type="calendar_cancel",
+            description=f"Cancel calendar event: '{summary}' at {start}",
+            scope=event_id,
+            impact="The event will be permanently deleted from your Google Calendar.",
+        )
+        from baybot.formatter import fmt_calendar_action
+        return AgentResult(
+            content=fmt_calendar_action("cancel", summary, old_time=start),
+            agent=self.name,
+            high_risk_action=action,
+            data={
+                "pending_tool": "calendar.cancel",
+                "event_id": event_id,
+                "summary": summary,
+            },
+        )
+
+    def create_confirmed(self, summary: str, start_iso: str, end_iso: str, description: str = "", recurrence: str = "") -> str:
         if not self.calendar:
             raise RuntimeError("Google Calendar service is not configured.")
         return self.calendar.create_event(
@@ -349,13 +524,30 @@ class CalendarAgent(BaseAgent):
             start_iso=start_iso,
             end_iso=end_iso,
             description=description,
+            recurrence=recurrence,
         )
+
+    def reschedule_confirmed(self, event_id: str, new_start_iso: str, new_end_iso: str, summary: str = "") -> str:
+        """Execute a confirmed reschedule via the Calendar API."""
+        if not self.calendar:
+            raise RuntimeError("Google Calendar service is not configured.")
+        self.calendar.patch_event(event_id, start_iso=new_start_iso, end_iso=new_end_iso)
+        label = summary or event_id
+        return f"Rescheduled '{label}' to {new_start_iso}."
+
+    def cancel_confirmed(self, event_id: str, summary: str = "") -> str:
+        """Execute a confirmed cancellation via the Calendar API."""
+        if not self.calendar:
+            raise RuntimeError("Google Calendar service is not configured.")
+        self.calendar.delete_event(event_id)
+        label = summary or event_id
+        return f"Cancelled '{label}' and removed it from your Google Calendar."
 
     def _parse_event_natural(self, text: str) -> dict[str, str] | None:
         """Parse 'schedule Team standup tomorrow at 3pm for 30 min'."""
         # Strip the command verb.
         cleaned = re.sub(
-            r"^(create|add|schedule|book|set)\s+(event\s+|meeting\s+|a\s+)?",
+            r"^(create|add|schedule|book|set)\s+(?:(?:a|an|the)\s+)?(?:event|meeting|meet|call|appointment)?\s*",
             "", text, flags=re.I,
         ).strip()
         if not cleaned:

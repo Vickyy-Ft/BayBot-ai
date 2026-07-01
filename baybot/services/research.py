@@ -7,6 +7,8 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
+from .rate_limiter import RateLimiter
+
 
 @dataclass
 class SearchResult:
@@ -18,8 +20,12 @@ class SearchResult:
 class WebResearchService:
     """Web search, page fetching, and Wikipedia lookups."""
 
+    def __init__(self, *, rate_limiter: RateLimiter | None = None) -> None:
+        self._limiter: RateLimiter = rate_limiter or RateLimiter()
+
     def search(self, query: str, *, max_results: int = 5) -> list[SearchResult]:
         """Search the web — tries duckduckgo-search library first, falls back to HTML scrape."""
+        self._limiter.acquire("web_search")
         try:
             return self._search_ddgs(query, max_results=max_results)
         except Exception:

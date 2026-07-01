@@ -47,10 +47,5 @@ class ActionLedger:
         items = self.recent(limit)
         if not items:
             return "No actions have been recorded yet."
-        rows = []
-        for item in items:
-            rows.append(
-                f"- {item.get('timestamp', '')}: {item.get('agent')} "
-                f"{item.get('tool')} -> {item.get('status')}"
-            )
-        return "\n".join(rows)
+        from .formatter import fmt_action_ledger
+        return fmt_action_ledger(items)

@@ -40,13 +40,13 @@ const AGENT_DETAILS = {
   },
   DRIVE: {
     name: "Google Drive Agent",
-    desc: "Interacts with Google Drive, uploads/downloads documents, lists file structures, and coordinates shared link operations.",
-    capabilities: ["list drive files", "upload document", "download file", "directory traversal"]
+    desc: "Interacts with Google Drive, organizes cloud files into categories, moves files, uploads/downloads documents, and lists file structures.",
+    capabilities: ["organize drive", "move file", "list drive files", "upload document", "download file"]
   },
   PC_CONTROL: {
     name: "PC Control Agent",
-    desc: "Controls local operating system, launches desktop apps, creates files and folders, takes screenshot images, and runs shell commands.",
-    capabilities: ["launch app", "create file/folder", "take screenshot", "shell execution", "alias resolution"]
+    desc: "Controls local OS, organizes desktop/downloads, manages files (move, rename, delete), launches apps, and runs shell commands.",
+    capabilities: ["organize folder", "move/rename file", "launch app", "create file/folder", "take screenshot", "shell execution"]
   },
   VISION: {
     name: "Vision Agent",

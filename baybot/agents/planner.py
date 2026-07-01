@@ -33,7 +33,5 @@ class PlannerAgent(BaseAgent):
             "Test the result against the goal.",
             "Review what changed and save the workflow as memory.",
         ]
-        lines = ["Draft plan:"]
-        for index, step in enumerate(steps, 1):
-            lines.append(f"{index}. {step}")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+        from baybot.formatter import fmt_plan
+        return AgentResult(content=fmt_plan(steps, goal=task.instruction), agent=self.name)

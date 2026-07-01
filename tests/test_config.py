@@ -5,14 +5,16 @@ from pathlib import Path
 
 from baybot.config import (
     BaybotConfig,
+    ConfigValidationError,
     LLMConfig,
     MemoryConfig,
+    SemanticRoutingConfig,
     VoiceConfig,
     WakeWordConfig,
     load_config,
     _minimal_yaml_load,
 )
-from tests.helpers import temp_path
+from tests.helpers import make_paths, temp_path
 
 
 def _write_config(root: Path, text: str) -> Path:
@@ -52,18 +54,7 @@ class TestMinimalYamlLoad(unittest.TestCase):
 
 class TestConfigDefaults(unittest.TestCase):
     def test_default_config_loads(self) -> None:
-        root = temp_path()
-        from baybot.paths import BaybotPaths
-
-        paths = BaybotPaths(
-            home=root, config=root / "config.yaml",
-            credentials=root / "creds", db=root / "db", logs=root / "logs",
-            chroma=root / "db" / "chroma", faiss=root / "db" / "faiss",
-            finance_db=root / "db" / "finance.db", memory_db=root / "db" / "memory.sqlite",
-            contacts_db=root / "db" / "contacts.sqlite", entities_db=root / "db" / "entities.sqlite",
-            audit_log=root / "logs" / "audit.log", action_log=root / "logs" / "actions.log",
-            error_log=root / "logs" / "errors.log", notification_log=root / "logs" / "notif.log",
-        )
+        paths = make_paths(temp_path())
         paths.ensure()
         config = load_config(paths)
         self.assertIsInstance(config, BaybotConfig)
@@ -75,35 +66,14 @@ class TestConfigDefaults(unittest.TestCase):
 
     def test_custom_owner_name(self) -> None:
         root = temp_path()
-        from baybot.paths import BaybotPaths
-
-        paths = BaybotPaths(
-            home=root, config=root / "config.yaml",
-            credentials=root / "creds", db=root / "db", logs=root / "logs",
-            chroma=root / "db" / "chroma", faiss=root / "db" / "faiss",
-            finance_db=root / "db" / "finance.db", memory_db=root / "db" / "memory.sqlite",
-            contacts_db=root / "db" / "contacts.sqlite", entities_db=root / "db" / "entities.sqlite",
-            audit_log=root / "logs" / "audit.log", action_log=root / "logs" / "actions.log",
-            error_log=root / "logs" / "errors.log", notification_log=root / "logs" / "notif.log",
-        )
+        paths = make_paths(root)
         paths.ensure()
         (root / "config.yaml").write_text("owner_name: Baybot Owner\n", encoding="utf-8")
         config = load_config(paths)
         self.assertEqual(config.owner_name, "Baybot Owner")
 
     def test_paths_resolve_under_baybot_home(self) -> None:
-        root = temp_path()
-        from baybot.paths import BaybotPaths
-
-        paths = BaybotPaths(
-            home=root, config=root / "config.yaml",
-            credentials=root / "creds", db=root / "db", logs=root / "logs",
-            chroma=root / "db" / "chroma", faiss=root / "db" / "faiss",
-            finance_db=root / "db" / "finance.db", memory_db=root / "db" / "memory.sqlite",
-            contacts_db=root / "db" / "contacts.sqlite", entities_db=root / "db" / "entities.sqlite",
-            audit_log=root / "logs" / "audit.log", action_log=root / "logs" / "actions.log",
-            error_log=root / "logs" / "errors.log", notification_log=root / "logs" / "notif.log",
-        )
+        paths = make_paths(temp_path())
         paths.ensure()
         config = load_config(paths)
         self.assertTrue(config.automation.workflows_db.startswith(str(paths.home)))
@@ -192,3 +162,44 @@ class TestMemoryStoreFTS(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestConfigValidation(unittest.TestCase):
+    """Verify that ConfigValidationError is raised for bad config values."""
+
+    def test_llm_empty_model_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            LLMConfig(model="")
+
+    def test_llm_negative_timeout_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            LLMConfig(timeout_s=-1.0)
+
+    def test_llm_bad_url_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            LLMConfig(base_url="ftp://invalid")
+
+    def test_memory_invalid_backend_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            MemoryConfig(backend="redis")
+
+    def test_memory_zero_top_k_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            MemoryConfig(top_k=0)
+
+    def test_wake_word_threshold_out_of_range_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            WakeWordConfig(threshold=1.5)
+
+    def test_routing_direct_below_confidence_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            SemanticRoutingConfig(confidence_threshold=0.8, direct_threshold=0.5)
+
+    def test_routing_confidence_out_of_range_raises(self) -> None:
+        with self.assertRaises(ConfigValidationError):
+            SemanticRoutingConfig(confidence_threshold=2.0)
+
+    def test_valid_defaults_do_not_raise(self) -> None:
+        # All defaults must pass validation without error.
+        cfg = BaybotConfig()
+        self.assertIsNotNone(cfg)

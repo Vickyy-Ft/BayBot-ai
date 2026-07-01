@@ -7,12 +7,49 @@ from typing import Any
 from .paths import BaybotPaths, expand_path
 
 
+# ─── Validation helpers ────────────────────────────────────────────────────────
+
+class ConfigValidationError(ValueError):
+    """Raised when a loaded config value fails a basic sanity check."""
+
+
+def _require_positive(value: float, name: str) -> None:
+    if value <= 0:
+        raise ConfigValidationError(f"{name} must be > 0, got {value!r}")
+
+
+def _require_non_negative(value: float, name: str) -> None:
+    if value < 0:
+        raise ConfigValidationError(f"{name} must be >= 0, got {value!r}")
+
+
+def _require_fraction(value: float, name: str) -> None:
+    if not 0.0 <= value <= 1.0:
+        raise ConfigValidationError(f"{name} must be between 0.0 and 1.0, got {value!r}")
+
+
+def _require_non_empty_str(value: str, name: str) -> None:
+    if not value or not value.strip():
+        raise ConfigValidationError(f"{name} must not be empty")
+
+
+# ─── Config dataclasses ────────────────────────────────────────────────────────
+
+
 @dataclass
 class LLMConfig:
     model: str = "llama3.1:8b"
     vision_model: str = "llava:13b"
     base_url: str = "http://localhost:11434"
     timeout_s: float = 30.0
+
+    def __post_init__(self) -> None:
+        _require_non_empty_str(self.model, "llm.model")
+        _require_positive(self.timeout_s, "llm.timeout_s")
+        if not self.base_url.startswith(("http://", "https://")):
+            raise ConfigValidationError(
+                f"llm.base_url must start with http:// or https://, got {self.base_url!r}"
+            )
 
 
 @dataclass
@@ -24,11 +61,24 @@ class MemoryConfig:
     recency_boost_days: int = 7
     top_k: int = 5
 
+    def __post_init__(self) -> None:
+        _VALID_BACKENDS = {"sqlite", "chroma", "faiss"}
+        if self.backend.lower() not in _VALID_BACKENDS:
+            raise ConfigValidationError(
+                f"memory.backend must be one of {sorted(_VALID_BACKENDS)}, got {self.backend!r}"
+            )
+        _require_positive(self.top_k, "memory.top_k")
+        _require_non_negative(self.recency_boost_days, "memory.recency_boost_days")
+
 
 @dataclass
 class FinanceConfig:
     db_path: str = "~/.baybot/db/finance.db"
     monthly_budget: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.monthly_budget is not None:
+            _require_positive(self.monthly_budget, "finance.monthly_budget")
 
 
 @dataclass
@@ -37,6 +87,20 @@ class ScheduleConfig:
     evening_summary: str = "18:00"
     health_check_seconds: int = 300
     calendar_poll_interval_min: int = 5
+
+    def __post_init__(self) -> None:
+        import re as _re
+        _TIME_RE = _re.compile(r"^\d{1,2}:\d{2}$")
+        for field_name, value in [
+            ("schedule.morning_briefing", self.morning_briefing),
+            ("schedule.evening_summary", self.evening_summary),
+        ]:
+            if not _TIME_RE.match(value):
+                raise ConfigValidationError(
+                    f"{field_name} must be in HH:MM format, got {value!r}"
+                )
+        _require_positive(self.health_check_seconds, "schedule.health_check_seconds")
+        _require_positive(self.calendar_poll_interval_min, "schedule.calendar_poll_interval_min")
 
 
 @dataclass
@@ -54,6 +118,9 @@ class WakeWordConfig:
     enabled: bool = False
     model: str = "hey_baybot"
     threshold: float = 0.6
+
+    def __post_init__(self) -> None:
+        _require_fraction(self.threshold, "wake_word.threshold")
 
 
 @dataclass
@@ -118,6 +185,60 @@ class PrivacyConfig:
 @dataclass
 class LoggingConfig:
     retention_days: int = 30
+    log_routing_decisions: bool = True
+    track_accuracy: bool = True
+
+
+@dataclass
+class SemanticRoutingConfig:
+    enabled: bool = True
+    confidence_threshold: float = 0.60
+    timeout_seconds: float = 2.0
+    fallback_to_keywords: bool = True
+    hybrid_enabled: bool = True
+    direct_threshold: float = 0.78
+    arbitration_margin: float = 0.08
+
+    def __post_init__(self) -> None:
+        _require_fraction(self.confidence_threshold, "routing.semantic.confidence_threshold")
+        _require_fraction(self.direct_threshold, "routing.semantic.direct_threshold")
+        _require_fraction(self.arbitration_margin, "routing.semantic.arbitration_margin")
+        _require_positive(self.timeout_seconds, "routing.semantic.timeout_seconds")
+        if self.direct_threshold < self.confidence_threshold:
+            raise ConfigValidationError(
+                "routing.semantic.direct_threshold must be >= confidence_threshold "
+                f"({self.direct_threshold} < {self.confidence_threshold})"
+            )
+
+
+@dataclass
+class IntentExtractionConfig:
+    enabled: bool = True
+    model: str = "llama3.1:8b"
+
+
+@dataclass
+class RoutingConfig:
+    """Configuration for semantic routing system."""
+    semantic: SemanticRoutingConfig | dict[str, Any] = field(default_factory=SemanticRoutingConfig)
+    intent_extraction: IntentExtractionConfig | dict[str, Any] = field(default_factory=IntentExtractionConfig)
+    similarity_threshold: float = 0.42
+    margin_threshold: float = 0.05
+    top_k_candidates: int = 3
+    enable_keyword_boost: bool = True
+    cache_embeddings: bool = True
+
+    def __post_init__(self) -> None:
+        if isinstance(self.semantic, dict):
+            allowed = SemanticRoutingConfig.__dataclass_fields__.keys()
+            self.semantic = SemanticRoutingConfig(
+                **{key: value for key, value in self.semantic.items() if key in allowed}
+            )
+        if isinstance(self.intent_extraction, dict):
+            allowed = IntentExtractionConfig.__dataclass_fields__.keys()
+            self.intent_extraction = IntentExtractionConfig(
+                **{key: value for key, value in self.intent_extraction.items() if key in allowed}
+            )
 
 
 @dataclass
@@ -126,6 +247,11 @@ class GuiConfig:
     width: int = 420
     height: int = 340
     opacity: float = 0.88
+
+    def __post_init__(self) -> None:
+        _require_positive(self.width, "gui.width")
+        _require_positive(self.height, "gui.height")
+        _require_fraction(self.opacity, "gui.opacity")
 
 
 @dataclass
@@ -146,6 +272,7 @@ class BaybotConfig:
     study_mode: StudyModeConfig = field(default_factory=StudyModeConfig)
     privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
+    routing: RoutingConfig = field(default_factory=RoutingConfig)
     gestures: GesturesConfig = field(default_factory=GesturesConfig)
     gui: GuiConfig = field(default_factory=GuiConfig)
 
@@ -233,6 +360,21 @@ privacy:
 
 logging:
   retention_days: 30
+  log_routing_decisions: true
+  track_accuracy: true
+
+routing:
+  semantic:
+    enabled: true
+    confidence_threshold: 0.60
+    timeout_seconds: 2.0
+    fallback_to_keywords: true
+    hybrid_enabled: true
+    direct_threshold: 0.78
+    arbitration_margin: 0.08
+  intent_extraction:
+    enabled: true
+    model: llama3.1:8b
 
 gui:
   enabled: false
@@ -322,26 +464,34 @@ def ensure_default_config(paths: BaybotPaths) -> None:
 def load_config(paths: BaybotPaths) -> BaybotConfig:
     ensure_default_config(paths)
     raw = _load_yaml(paths.config)
-    cfg = BaybotConfig(
-        owner_name=str(raw.get("owner_name", "Owner")),
-        llm=_section(LLMConfig, raw.get("llm", {}) or {}),
-        memory=_section(MemoryConfig, raw.get("memory", {}) or {}),
-        finance=_section(FinanceConfig, raw.get("finance", {}) or {}),
-        schedule=_section(ScheduleConfig, raw.get("schedule", {}) or {}),
-        voice=_section(VoiceConfig, raw.get("voice", {}) or {}),
-        wake_word=_section(WakeWordConfig, raw.get("wake_word", {}) or {}),
-        vision=_section(VisionConfig, raw.get("vision", {}) or {}),
-        notifications=_section(NotificationsConfig, raw.get("notifications", {}) or {}),
-        google=_section(GoogleConfig, raw.get("google", {}) or {}),
-        home_assistant=_section(HomeAssistantConfig, raw.get("home_assistant", {}) or {}),
-        automation=_section(AutomationConfig, raw.get("automation", {}) or {}),
-        passive=_section(PassiveConfig, raw.get("passive", {}) or {}),
-        study_mode=_section(StudyModeConfig, raw.get("study_mode", {}) or {}),
-        privacy=_section(PrivacyConfig, raw.get("privacy", {}) or {}),
-        logging=_section(LoggingConfig, raw.get("logging", {}) or {}),
-        gestures=_section(GesturesConfig, raw.get("gestures", {}) or {}),
-        gui=_section(GuiConfig, raw.get("gui", {}) or {}),
-    )
+    try:
+        cfg = BaybotConfig(
+            owner_name=str(raw.get("owner_name", "Owner")),
+            llm=_section(LLMConfig, raw.get("llm", {}) or {}),
+            memory=_section(MemoryConfig, raw.get("memory", {}) or {}),
+            finance=_section(FinanceConfig, raw.get("finance", {}) or {}),
+            schedule=_section(ScheduleConfig, raw.get("schedule", {}) or {}),
+            voice=_section(VoiceConfig, raw.get("voice", {}) or {}),
+            wake_word=_section(WakeWordConfig, raw.get("wake_word", {}) or {}),
+            vision=_section(VisionConfig, raw.get("vision", {}) or {}),
+            notifications=_section(NotificationsConfig, raw.get("notifications", {}) or {}),
+            google=_section(GoogleConfig, raw.get("google", {}) or {}),
+            home_assistant=_section(HomeAssistantConfig, raw.get("home_assistant", {}) or {}),
+            automation=_section(AutomationConfig, raw.get("automation", {}) or {}),
+            passive=_section(PassiveConfig, raw.get("passive", {}) or {}),
+            study_mode=_section(StudyModeConfig, raw.get("study_mode", {}) or {}),
+            privacy=_section(PrivacyConfig, raw.get("privacy", {}) or {}),
+            logging=_section(LoggingConfig, raw.get("logging", {}) or {}),
+            routing=_section(RoutingConfig, raw.get("routing", {}) or {}),
+            gestures=_section(GesturesConfig, raw.get("gestures", {}) or {}),
+            gui=_section(GuiConfig, raw.get("gui", {}) or {}),
+        )
+    except ConfigValidationError:
+        raise  # Already descriptive — propagate as-is.
+    except (TypeError, ValueError) as exc:
+        raise ConfigValidationError(
+            f"Config file at {paths.config} contains an invalid value: {exc}"
+        ) from exc
     cfg.memory.chroma_path = _baybot_home_path(paths, cfg.memory.chroma_path)
     cfg.memory.faiss_path = _baybot_home_path(paths, cfg.memory.faiss_path)
     cfg.finance.db_path = _baybot_home_path(paths, cfg.finance.db_path)

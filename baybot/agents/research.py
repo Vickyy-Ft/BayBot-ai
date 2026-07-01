@@ -25,7 +25,7 @@ class ResearchAgent(BaseAgent):
     def capabilities(self) -> list[str]:
         return [
             "search", "find out", "research", "summarize", "article",
-            "pdf", "docs", "web", "internet", "wikipedia", "look up",
+            "web", "internet", "wikipedia", "look up", "search engine",
             "what is", "who is", "how does", "explain", "information",
             "tell me about", "give information",
         ]
@@ -122,9 +122,5 @@ class ResearchAgent(BaseAgent):
                 ]
             )
             return AgentResult(content=summary, agent=self.name)
-        lines = ["Search results:"]
-        for result in results:
-            lines.append(f"- {result.title}: {result.url}")
-            if result.snippet:
-                lines.append(f"  {result.snippet}")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+        from baybot.formatter import fmt_search_results
+        return AgentResult(content=fmt_search_results(results), agent=self.name)

@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+import socket
+from dataclasses import dataclass, field
 from typing import Any
 
 from .config import LLMConfig
 from .errors import BaybotError
+from .services.rate_limiter import RateLimiter
 
 
 @dataclass
@@ -17,9 +19,11 @@ class ChatMessage:
 
 
 class OllamaClient:
-    def __init__(self, config: LLMConfig) -> None:
+    def __init__(self, config: LLMConfig, *, rate_limiter: RateLimiter | None = None) -> None:
         self.config = config
         self.base_url = config.base_url.rstrip("/")
+        # Shared rate limiter; falls back to a private one when not provided.
+        self._limiter: RateLimiter = rate_limiter or RateLimiter()
 
     def is_available(self) -> bool:
         try:
@@ -29,6 +33,7 @@ class OllamaClient:
             return False
 
     def chat(self, messages: list[ChatMessage], *, model: str | None = None) -> str:
+        self._limiter.acquire("ollama")
         payload: dict[str, Any] = {
             "model": model or self.config.model,
             "messages": [message.__dict__ for message in messages],
@@ -45,6 +50,8 @@ class OllamaClient:
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             raise BaybotError(f"Ollama returned HTTP {exc.code}") from exc
+        except (socket.timeout, TimeoutError) as exc:
+            raise BaybotError(f"Ollama took too long to respond (exceeded timeout of {self.config.timeout_s}s). Try a smaller file or faster model.") from exc
         except OSError as exc:
             raise BaybotError("Ollama is not reachable on localhost") from exc
         try:
@@ -53,6 +60,7 @@ class OllamaClient:
             raise BaybotError("Unexpected Ollama response format") from exc
 
     def chat_with_images(self, prompt: str, images_base64: list[str], *, model: str | None = None) -> str:
+        self._limiter.acquire("ollama")
         payload: dict[str, Any] = {
             "model": model or self.config.vision_model,
             "messages": [{"role": "user", "content": prompt, "images": images_base64}],
@@ -69,6 +77,8 @@ class OllamaClient:
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             raise BaybotError(f"Ollama vision returned HTTP {exc.code}") from exc
+        except (socket.timeout, TimeoutError) as exc:
+            raise BaybotError(f"Ollama took too long to respond (exceeded timeout of {self.config.timeout_s*2}s). Try a smaller file or faster model.") from exc
         except OSError as exc:
             raise BaybotError("Ollama is not reachable on localhost") from exc
         try:
@@ -77,6 +87,7 @@ class OllamaClient:
             raise BaybotError("Unexpected Ollama vision response format") from exc
 
     def embed(self, text: str, *, model: str = "nomic-embed-text") -> list[float]:
+        self._limiter.acquire("ollama")
         payload: dict[str, Any] = {"model": model, "prompt": text}
         request = urllib.request.Request(
             f"{self.base_url}/api/embeddings",

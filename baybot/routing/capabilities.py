@@ -1,0 +1,220 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class AgentCapabilityProfile:
+    agent: str
+    intents: tuple[str, ...]
+    examples: tuple[str, ...]
+    keywords: tuple[str, ...] = ()
+    required_entities: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+
+AGENT_CAPABILITY_PROFILES: tuple[AgentCapabilityProfile, ...] = (
+    AgentCapabilityProfile(
+        agent="MEMORY_AGENT",
+        intents=("log_expense", "store_memory", "recall_memory", "update_memory", "forget_memory"),
+        required_entities={"log_expense": ("amount", "item")},
+        keywords=("remember", "note", "jot", "expense", "spent", "bought", "contact", "memory"),
+        examples=(
+            "remember that my preferred answer style is concise",
+            "note that my meeting room is 204",
+            "jot down that I prefer black coffee",
+            "save this as a memory",
+            "I spent 120 on coffee",
+            "I bought lunch for 500 rupees",
+            "log an expense for dinner",
+            "what did I buy last week",
+            "how much did I spend on food this month",
+            "what do you remember about my project",
+            "who is Vishnu Priya",
+            "add contact Jisha jisha@example.com",
+            "show my contacts",
+            "forget the last thing I said",
+            "I don't remember where I kept my notes",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="EMAIL_AGENT",
+        intents=("compose_email", "read_email", "reply_email"),
+        required_entities={"compose_email": ("person",)},
+        keywords=("email", "gmail", "mail", "message", "send", "reply", "inbox", "draft"),
+        examples=(
+            "email the team about Q3",
+            "send an email to Priya",
+            "message Jisha saying hi",
+            "message Harish regarding tomorrow's meeting",
+            "say hi to Jisha",
+            "tell Tharan about the project deadline",
+            "tell Jisha that the report is ready",
+            "ping Priya about Q3 planning",
+            "inform the team about the release date",
+            "wish Priya happy birthday",
+            "compose a mail to the team",
+            "draft an email to Alice about the meeting",
+            "reply to John's email",
+            "check my inbox",
+            "show unread messages",
+            "search emails from Sarah about invoices",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="CALENDAR_AGENT",
+        intents=("create_event", "query_events", "update_event"),
+        required_entities={"create_event": ("time",)},
+        keywords=("calendar", "meeting", "appointment", "schedule", "event", "reminder", "free"),
+        examples=(
+            "schedule a meeting with Alice tomorrow",
+            "set a meet at 9 o clock",
+            "add a calendar event for Friday at 3pm",
+            "remember to call Mom at 3pm",
+            "remind me at 3pm for idea selection",
+            "set a reminder for 3pm today",
+            "set a remainder at 3 o clock for idea selection",
+            "book a call with the team next week",
+            "block out time for deep work tomorrow morning",
+            "what meetings do I have today",
+            "am I free on Thursday afternoon",
+            "when is my next appointment",
+            "move my meeting to tomorrow",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="RESEARCH_AGENT",
+        intents=("web_search", "answer_question"),
+        keywords=("search", "research", "web", "look up", "find information", "latest", "news"),
+        examples=(
+            "search the web for Python tutorials",
+            "look up the latest news about AI",
+            "find information about machine learning libraries",
+            "research the history of the Roman empire",
+            "what is the weather like today",
+            "find the current price of Bitcoin",
+            "summarize this webpage",
+            "fact check this claim",
+            "who is the current CEO of OpenAI",
+            "what is the latest version of Python",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="CODING_AGENT",
+        intents=("write_code", "debug_code", "explain_code"),
+        keywords=("code", "debug", "program", "script", "function", "repo", "error", "test"),
+        examples=(
+            "write a Python function to sort a list",
+            "help me debug this JavaScript error",
+            "explain this code",
+            "review my repo",
+            "run the tests",
+            "create a SQL query",
+            "fix this stack trace",
+            "generate a regex for emails",
+            "refactor this function",
+            "why is my script failing",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="PC_CONTROL_AGENT",
+        intents=("open_app", "run_command", "check_screen"),
+        keywords=("open", "launch", "run command", "shell", "desktop", "file", "folder", "close"),
+        examples=(
+            "open notepad",
+            "launch VS Code",
+            "close Spotify",
+            "run a shell command to list files",
+            "create a file called notes.txt on the desktop",
+            "make a folder in documents",
+            "delete the file report.pdf from downloads",
+            "what processes are running on my computer",
+            "turn up the volume",
+            "lower screen brightness",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="VISION_AGENT",
+        intents=("check_screen",),
+        keywords=("screen", "screenshot", "capture", "ocr", "see", "look"),
+        examples=(
+            "take a screenshot",
+            "what is on my screen right now",
+            "capture my screen",
+            "take a picture of my screen",
+            "what does my screen show",
+            "read the text on my screen",
+            "screenshot and describe what you see",
+            "can you see what's open on my computer",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="DRIVE_AGENT",
+        intents=("drive_upload", "drive_search", "drive_download", "drive_manage"),
+        keywords=("drive", "google drive", "upload", "download", "share", "cloud", "folder"),
+        examples=(
+            "upload this file to Google Drive",
+            "find my presentation in Drive",
+            "summarize the PDF in my drive",
+            "share the project folder with Alice",
+            "download the report from Drive",
+            "create a new folder in Google Drive",
+            "what files do I have in Drive",
+            "read the document I uploaded yesterday",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="PLANNER_AGENT",
+        intents=("create_plan", "query_plan"),
+        keywords=("plan", "roadmap", "strategy", "milestone", "priority", "goal"),
+        examples=(
+            "make a plan for my project",
+            "break this goal into steps",
+            "create a roadmap for learning AI",
+            "help me prioritize today's tasks",
+            "plan my study schedule",
+            "what should I do next for this goal",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="AUTOMATION_AGENT",
+        intents=("create_automation", "query_automation"),
+        keywords=("automate", "workflow", "cron", "every day", "watch folder", "clipboard"),
+        examples=(
+            "automate this workflow",
+            "run this every morning",
+            "watch my downloads folder",
+            "create a cron job",
+            "scrape this page with the browser",
+            "copy this to clipboard",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="HOME_ASSISTANT_AGENT",
+        intents=("smart_home_control", "smart_home_query"),
+        keywords=("light", "thermostat", "garage", "front door", "home", "lamp", "lock"),
+        examples=(
+            "turn on the living room lights",
+            "turn off the desk lamp",
+            "what is the temperature at home",
+            "set the thermostat to 22 degrees",
+            "lock the front door",
+            "is the garage door open",
+            "dim the bedroom lights to 50 percent",
+        ),
+    ),
+    AgentCapabilityProfile(
+        agent="STUDY_MODE_AGENT",
+        intents=("start_focus", "stop_focus"),
+        keywords=("study mode", "pomodoro", "focus mode", "distraction"),
+        examples=(
+            "start study mode",
+            "begin a pomodoro",
+            "turn on focus mode",
+            "stop study mode",
+            "block distractions while I study",
+        ),
+    ),
+)
+
+
+PROFILE_BY_AGENT = {profile.agent: profile for profile in AGENT_CAPABILITY_PROFILES}

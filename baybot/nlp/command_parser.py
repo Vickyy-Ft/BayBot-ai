@@ -51,6 +51,7 @@ class CreateEvent:
     attendees: list[str] = field(default_factory=list)
     location: str = ""
     description: str = ""
+    recurrence: str = ""  # RRULE string, e.g. "RRULE:FREQ=WEEKLY;BYDAY=MO"
     raw_instruction: str = ""
 
 
@@ -68,6 +69,23 @@ class CheckConflicts:
     intent: str = "CheckConflicts"
     start_time: str = ""
     end_time: str = ""
+    raw_instruction: str = ""
+
+
+@dataclass
+class RescheduleEvent:
+    intent: str = "RescheduleEvent"
+    event_keyword: str = ""  # search term to find the event (e.g. "standup", "3pm")
+    new_start_time: str = ""  # new start expressed as ISO or natural language
+    new_end_time: str = ""    # optional; inferred from duration or original length if absent
+    raw_instruction: str = ""
+
+
+@dataclass
+class CancelEvent:
+    intent: str = "CancelEvent"
+    event_keyword: str = ""  # search term to identify the event to cancel
+    event_time: str = ""     # optional time hint to disambiguate
     raw_instruction: str = ""
 
 
@@ -126,6 +144,8 @@ ParsedIntent = (
     CreateEvent
     | ListEvents
     | CheckConflicts
+    | RescheduleEvent
+    | CancelEvent
     | ReadInbox
     | SearchEmail
     | DraftReply
@@ -173,6 +193,7 @@ def _stdlib_parse(text: str, reference: datetime | None = None) -> str:
     hour, minute = now.hour, 0
     time24 = re.search(r"(\d{1,2}):(\d{2})", lowered)
     ampm = re.search(r"(\d{1,2})\s*(am|pm)", lowered)
+    oclock = re.search(r"(\d{1,2})\s*o\s*'?clock", lowered)
     if time24:
         hour, minute = int(time24.group(1)), int(time24.group(2))
     elif ampm:
@@ -182,15 +203,23 @@ def _stdlib_parse(text: str, reference: datetime | None = None) -> str:
         elif ampm.group(2) == "am" and hour == 12:
             hour = 0
         minute = 0
+    elif oclock:
+        hour = int(oclock.group(1))
+        if 1 <= hour <= 7:
+            hour += 12
+        minute = 0
 
     # Extract date component.
     target: datetime | None = None
+    time_only = False
     if "today" in lowered:
         target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     elif "day after tomorrow" in lowered:
         target = (now + timedelta(days=2)).replace(hour=hour, minute=minute, second=0, microsecond=0)
     elif "tomorrow" in lowered:
         target = (now + timedelta(days=1)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+    elif "next week" in lowered:
+        target = (now + timedelta(days=7)).replace(hour=hour, minute=minute, second=0, microsecond=0)
     elif re.search(r"in\s+(\d+)\s+days?", lowered):
         m = re.search(r"in\s+(\d+)\s+days?", lowered)
         assert m
@@ -218,11 +247,18 @@ def _stdlib_parse(text: str, reference: datetime | None = None) -> str:
                 except ValueError:
                     pass
         # Time-only — assume today.
-        if target is None and (time24 or ampm):
+        if target is None and (time24 or ampm or oclock):
             target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            time_only = True
 
     if target is None:
         return ""
+    if time_only and target <= now:
+        if oclock and not ampm and hour < 12:
+            evening = target + timedelta(hours=12)
+            target = evening if evening > now else target + timedelta(days=1)
+        else:
+            target = target + timedelta(days=1)
     return target.isoformat()
 
 
@@ -273,6 +309,10 @@ CALENDAR:
     {"intent":"ListEvents","time_range_start":"...","time_range_end":"...","filter_keyword":""}
   CheckConflicts:
     {"intent":"CheckConflicts","start_time":"...","end_time":"..."}
+  RescheduleEvent:
+    {"intent":"RescheduleEvent","event_keyword":"...","new_start_time":"...","new_end_time":""}
+  CancelEvent:
+    {"intent":"CancelEvent","event_keyword":"...","event_time":""}
 
 EMAIL:
   ReadInbox:
@@ -295,6 +335,8 @@ Rules:
 - attendees: list of names or email addresses mentioned.
 - thread_hint: any reference to a prior email thread (e.g. "last email from Bob").
 - keywords: space-separated search terms.
+- event_keyword for RescheduleEvent/CancelEvent: the most distinctive word in the event title or a time like "3pm standup".
+- Expressions like "wish <name> ...", "greet <name>", "say <text> to <name>", "tell <name> ..." MUST map to SendEmail with recipient set to the name.
 """
 
 
@@ -308,7 +350,19 @@ def _regex_fallback(instruction: str) -> ParsedIntent:
 
     # ── Calendar intents ──────────────────────────────────────────────────────
 
-    if any(kw in lowered for kw in ["schedule", "create event", "add event", "book meeting", "set meeting", "book a meeting", "book a call"]) or re.search(r"\bbook\s+(?:a\s+)?(?:meeting|call|session|appointment)\b", lowered):
+    if (
+        any(kw in lowered for kw in ["schedule", "create event", "add event", "add a calendar event", "book meeting", "set meeting", "set up meeting", "set up a meeting", "book a meeting", "book a call"])
+        or re.search(r"\bbook\s+(?:a\s+)?(?:meeting|call|session|appointment)\b", lowered)
+        or re.search(r"\b(?:set|create|add)\s+(?:a\s+)?(?:meet|meeting|call|appointment)\b", lowered)
+        or (
+            (
+                re.search(r"\b(?:remind|reminder|remainder)\s+me\b", lowered)
+                or re.search(r"\b(?:set|create|add)\s+(?:a\s+)?(?:reminder|remainder)\b", lowered)
+                or re.search(r"\bremember\s+to\b", lowered)
+            )
+            and re.search(r"\b(?:today|tomorrow|tonight|at\s+\d|\d{1,2}\s*(?:am|pm)|\d{1,2}\s*o\s*'?clock|next\s+\w+)", lowered)
+        )
+    ):
         # Attendees: names after "with"
         attendees: list[str] = []
         with_match = re.search(r"\bwith\s+([A-Za-z][\w\s,]+?)(?:\s+(?:at|on|next|tomorrow|today|for|from)|\Z)", instruction, re.I)
@@ -318,22 +372,28 @@ def _regex_fallback(instruction: str) -> ParsedIntent:
 
         # Title: everything after verb before first time/attendee keyword
         title = re.sub(
-            r"^(?:schedule|create\s+event|add\s+event|book\s+(?:a\s+)?meeting|set\s+(?:a\s+)?meeting)"
-            r"\s+(?:(?:a|an|the)\s+)?(?:meeting\s+)?",
+            r"^(?:schedule|create\s+event|add\s+(?:a\s+)?(?:calendar\s+)?event|book\s+(?:a\s+)?(?:meeting|meet|call)|set(?:\s+up)?\s+(?:a\s+)?(?:meeting|meet|call|appointment))"
+            r"\s+(?:(?:a|an|the)\s+)?(?:(?:meeting|meet|call)\s+)?",
             "", instruction, flags=re.I,
         ).strip()
+        title = re.sub(r"^(?:remind|reminder|remainder)\s+me\s+", "", title, flags=re.I).strip()
+        title = re.sub(r"^remember\s+to\s+", "", title, flags=re.I).strip()
+        title = re.sub(r"^(?:set|create|add)\s+(?:a\s+)?(?:reminder|remainder)\s*", "", title, flags=re.I).strip()
+        reminder_topic = re.search(r"\b(?:for|about|to)\s+(.+?)(?:\s+(?:today|tomorrow|tonight|at\s+\d|next\s+\w+)|$)", instruction, re.I)
+        if reminder_topic:
+            title = reminder_topic.group(1).strip().rstrip(" -,")
         title = re.split(
             r"\b(?:with|at\s+\d|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|for\s+\d+|from)",
             title, maxsplit=1, flags=re.I,
         )[0].strip().rstrip(" -,")
         if not title:
-            title = "Meeting"
+            title = "Reminder"
 
         # Start time
         # Find time expressions like "next Tuesday at 3pm", "tomorrow at 14:00"
         dt_expr = re.sub(
-            r"^(?:schedule|create\s+event|add\s+event|book\s+(?:a\s+)?meeting|set\s+(?:a\s+)?meeting)"
-            r"\s+(?:(?:a|an|the)\s+)?(?:meeting\s+)?",
+            r"^(?:schedule|create\s+event|add\s+(?:a\s+)?(?:calendar\s+)?event|book\s+(?:a\s+)?(?:meeting|meet|call)|set(?:\s+up)?\s+(?:a\s+)?(?:meeting|meet|call|appointment))"
+            r"\s+(?:(?:a|an|the)\s+)?(?:(?:meeting|meet|call)\s+)?",
             "", instruction, flags=re.I,
         ).strip()
         start_iso = _resolve_date_string(dt_expr)
@@ -346,11 +406,30 @@ def _regex_fallback(instruction: str) -> ParsedIntent:
             except ValueError:
                 end_iso = ""
 
+        # Recurrence
+        recurrence = ""
+        recur_match = re.search(r"\bevery\s+(day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|weekday)s?\b", lowered)
+        if recur_match:
+            period = recur_match.group(1)
+            if period == "day": recurrence = "RRULE:FREQ=DAILY"
+            elif period == "week": recurrence = "RRULE:FREQ=WEEKLY"
+            elif period == "month": recurrence = "RRULE:FREQ=MONTHLY"
+            elif period == "monday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=MO"
+            elif period == "tuesday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=TU"
+            elif period == "wednesday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=WE"
+            elif period == "thursday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=TH"
+            elif period == "friday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=FR"
+            elif period == "saturday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=SA"
+            elif period == "sunday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=SU"
+            elif period == "weekday": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
+            elif period == "weekend": recurrence = "RRULE:FREQ=WEEKLY;BYDAY=SA,SU"
+
         return CreateEvent(
             title=title,
             start_time=start_iso,
             end_time=end_iso,
             attendees=attendees,
+            recurrence=recurrence,
             raw_instruction=instruction,
         )
 
@@ -374,10 +453,84 @@ def _regex_fallback(instruction: str) -> ParsedIntent:
         start_iso = _resolve_date_string(instruction)
         return CheckConflicts(start_time=start_iso, raw_instruction=instruction)
 
+    # ── RescheduleEvent ───────────────────────────────────────────────────────
+    # Patterns: "reschedule my 3pm to 5pm", "move my standup to tomorrow at 2pm",
+    #           "push the 10am meeting to 11am", "change team sync to Friday 3pm"
+    if any(kw in lowered for kw in [
+        "reschedule", "move my", "push the", "push my",
+        "change my meeting", "change the meeting", "shift the", "shift my",
+    ]):
+        # Extract new time: look for "to <time>" at the end
+        new_time_match = re.search(
+            r"\bto\s+(.+?)\s*$", instruction, re.I
+        )
+        new_start_iso = ""
+        if new_time_match:
+            new_start_iso = _resolve_date_string(new_time_match.group(1).strip())
+
+        # Extract event keyword: everything between the verb and "to <new_time>"
+        event_keyword = re.sub(
+            r"^(?:reschedule|move|push|change|shift)\s+(?:my|the)?\s*",
+            "", instruction, flags=re.I,
+        ).strip()
+        if new_time_match:
+            event_keyword = instruction[: new_time_match.start()].strip()
+            event_keyword = re.sub(
+                r"^(?:reschedule|move|push|change|shift)\s+(?:my|the)?\s*",
+                "", event_keyword, flags=re.I,
+            ).strip().rstrip(" ,")
+
+        return RescheduleEvent(
+            event_keyword=event_keyword,
+            new_start_time=new_start_iso,
+            raw_instruction=instruction,
+        )
+
+    # ── CancelEvent ───────────────────────────────────────────────────────────
+    # Patterns: "cancel tomorrow's meeting", "delete my 3pm call",
+    #           "remove the team sync", "cancel standup"
+    if any(kw in lowered for kw in [
+        "cancel", "delete my meeting", "delete my call",
+        "remove the meeting", "remove my meeting",
+        "drop the meeting", "drop my meeting",
+    ]) and any(kw in lowered for kw in [
+        "meeting", "call", "event", "standup", "sync",
+        "appointment", "session", "reminder", "interview",
+    ]):
+        # Extract time hint
+        event_time = ""
+        time_m = re.search(r"(\d{1,2}\s*(?:am|pm)|\d{1,2}:\d{2}|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)", lowered)
+        if time_m:
+            event_time = _resolve_date_string(time_m.group(1))
+
+        # Event keyword: strip the cancel verb + time words to get the distinctive noun
+        event_keyword = re.sub(
+            r"^(?:cancel|delete|remove|drop)\s+(?:my|the)?\s*", "", instruction, flags=re.I,
+        ).strip()
+        # Strip trailing time/date phrases
+        event_keyword = re.sub(
+            r"\s*(?:at|on|for)\s+.+$", "", event_keyword, flags=re.I,
+        ).strip().rstrip("'s ")
+
+        return CancelEvent(
+            event_keyword=event_keyword,
+            event_time=event_time,
+            raw_instruction=instruction,
+        )
+
     # ── Email intents ─────────────────────────────────────────────────────────
 
     if any(kw in lowered for kw in ["inbox", "unread", "check email", "check mail", "summarize email"]):
         return ReadInbox(raw_instruction=instruction)
+
+    # Direct send to a raw email address — must be checked BEFORE "reply"
+    # so "send bob@example.com ..." is never misclassified as DraftReply.
+    direct_email_match = re.search(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b", instruction)
+    if direct_email_match and any(kw in lowered for kw in ["send", "mail", "email", "write"]):
+        recipient = direct_email_match.group(0)
+        # Body hint: everything after the email address
+        after_email = instruction[direct_email_match.end():].strip()
+        return SendEmail(recipient=recipient, body_hint=after_email, raw_instruction=instruction)
 
     if "reply" in lowered or "respond to" in lowered:
         # thread_hint: "last email from X"
@@ -434,6 +587,50 @@ def _regex_fallback(instruction: str) -> ParsedIntent:
         recipient = to_match.group(1).strip() if to_match else ""
         return SendEmail(recipient=recipient, raw_instruction=instruction)
 
+    # Natural-language send: "say hi to X", "tell X that ...", "message X about ..."
+    # Must come after the reply/draft blocks so it doesn't shadow them.
+    
+    # Pattern 1: "tell/message/inform <name> that/about/regarding <body>"
+    tell_pattern = re.search(
+        r"^(?:tell|message|ping|inform|notify)\s+([A-Za-z]+(?:\s+[A-Za-z]+)?)\s+(?:that|about|regarding)\s+(.+)$",
+        instruction, re.I | re.S,
+    )
+    if tell_pattern:
+        recipient_raw = tell_pattern.group(1).strip()
+        body_hint = tell_pattern.group(2).strip()
+        return SendEmail(recipient=recipient_raw, body_hint=body_hint, raw_instruction=instruction)
+    
+    # Pattern 2: "say <text> to <name>"
+    say_pattern = re.search(
+        r"^say\s+(.+?)(?:\s+to\s+([A-Za-z]+(?:\s+[A-Za-z]+)*))\s*$",
+        instruction, re.I,
+    )
+    if say_pattern:
+        body_hint = say_pattern.group(1).strip()
+        recipient_raw = say_pattern.group(2).strip()
+        return SendEmail(recipient=recipient_raw, body_hint=body_hint, raw_instruction=instruction)
+
+    # Pattern 2b: "wish <name> <greeting>" / "greet <name>"
+    wish_pattern = re.search(
+        r"^(?:wish|greet)\s+([A-Za-z]+(?:\s+(?!a\b|an\b|the\b)[A-Za-z]+)?)(?:\s+(.+))?$",
+        instruction, re.I | re.S,
+    )
+    if wish_pattern:
+        recipient_raw = wish_pattern.group(1).strip()
+        body_hint = wish_pattern.group(2).strip() if wish_pattern.group(2) else ""
+        return SendEmail(recipient=recipient_raw, body_hint=body_hint, raw_instruction=instruction)
+
+    # Pattern 3: "send a message as <body> to <name>"
+    send_message_pattern = re.search(
+        r"^(?:send\s+)?(?:a\s+)?message\s+(?:as|saying|with\s+message)\s+(.+?)\s+to\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)\s*$",
+        instruction,
+        re.I | re.S,
+    )
+    if send_message_pattern:
+        body_hint = send_message_pattern.group(1).strip()
+        recipient_raw = send_message_pattern.group(2).strip()
+        return SendEmail(recipient=recipient_raw, body_hint=body_hint, raw_instruction=instruction)
+
     if "label" in lowered:
         label_match = re.search(r"label\s+(?:as\s+)?['\"]?(\w+)['\"]?", instruction, re.I)
         label = label_match.group(1).strip() if label_match else ""
@@ -452,6 +649,8 @@ _INTENT_MAP: dict[str, type] = {
     "CreateEvent": CreateEvent,
     "ListEvents": ListEvents,
     "CheckConflicts": CheckConflicts,
+    "RescheduleEvent": RescheduleEvent,
+    "CancelEvent": CancelEvent,
     "ReadInbox": ReadInbox,
     "SearchEmail": SearchEmail,
     "DraftReply": DraftReply,
@@ -506,7 +705,7 @@ class CommandParser:
         # 1. Try LLM-based parsing.
         if self._llm is not None:
             llm_result = self._try_llm(instruction)
-            if llm_result is not None:
+            if llm_result is not None and not isinstance(llm_result, UnknownIntent):
                 return llm_result
 
         # 2. Regex/heuristic fallback.

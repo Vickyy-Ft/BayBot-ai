@@ -13,9 +13,91 @@ from baybot.nlp.command_parser import (
     SendEmail,
 )
 from baybot.services.google import GmailService
+from baybot.services.research import WebResearchService
 from baybot.stores.contacts import ContactStore
 
 from .base import BaseAgent
+
+
+# ── LLM output sanitation ──────────────────────────────────────────────────────
+
+def _clean_llm_email_body(raw: str) -> str:  # noqa: C901
+    """Strip common LLM leakage patterns from a generated email body.
+
+    Processing order (each step feeds into the next):
+    1. Leading preamble up to the first colon
+       e.g. "Here's a concise email body:" / "Sure, here's a draft:"
+    2. Trailing meta-commentary paragraph that talks *about* the email
+       e.g. "This response is friendly..." / "This email is professional..."
+       (must run before quote-unwrap so the double-newline boundary is intact)
+    3. First unwrap of full-body quotation marks (straight or curly).
+    4. Trailing placeholder signatures: "[Your Name]", "[Name]", "[Sender Name]"
+       optionally preceded by a closing salutation ("Best regards," etc.).
+       An optional trailing quote character after the placeholder is consumed.
+    5. Second quote-unwrap pass in case step 4 exposed a fresh outer layer.
+
+    Conservative by design: only removes text at the very start or end.
+    """
+    import re as _re
+
+    text = raw.strip()
+    if not text:
+        return text
+
+    # ── 1. Strip leading preamble (up to and including the first colon) ───────
+    preamble_re = _re.compile(
+        r"^\s*(?:sure[,!]?\s+)?(?:here(?:'?s| is)|below is|following is)"
+        r"[^:\n]{0,120}:\s*",
+        _re.I,
+    )
+    text = preamble_re.sub("", text).strip()
+
+    # ── 2. Strip trailing meta-commentary paragraph ───────────────────────────
+    # Must come before quote-unwrap so the double-newline separator is intact.
+    meta_para_re = _re.compile(
+        r"\n{2,}[ \t]*(?:this\s+(?:response|email|message|draft|note|letter)"
+        r"|note(?:\s*that)?:|p\.?s\.?:)[^\n].*$",
+        _re.I | _re.S,
+    )
+    text = meta_para_re.sub("", text).strip()
+
+    # ── Inner helper: unwrap one layer of full-body quotation marks ───────────
+    _QUOTE_PAIRS = [
+        ('"', '"'),
+        ('\u201c', '\u201d'),
+        ("'", "'"),
+        ('\u2018', '\u2019'),
+    ]
+
+    def _unwrap(t: str) -> str:
+        for open_q, close_q in _QUOTE_PAIRS:
+            if t.startswith(open_q) and t.endswith(close_q) and len(t) > 2:
+                inner = t[len(open_q): -len(close_q)].strip()
+                if inner:
+                    return inner
+        return t
+
+    # ── 3. First quote-unwrap pass ────────────────────────────────────────────
+    text = _unwrap(text)
+
+    # ── 4. Strip trailing placeholder signature lines ─────────────────────────
+    # The optional trailing [\"'] handles the edge case where [Your Name] is
+    # followed by the LLM's closing quotation mark before we had a chance to
+    # unwrap the whole-body quote.
+    _CLOSE_Q = '"\'\u201d\u2019'
+    placeholder_re = _re.compile(
+        r"(?:\n[ \t]*(?:best regards|sincerely|warm regards|kind regards"
+        r"|regards|yours truly|cheers|thanks|thank you),?[ \t]*)?\n"
+        r"[ \t]*\[(?:your\s+(?:full\s+)?name|name|sender\s+name|your\s+name\s+here)[^\]]*\]"
+        rf"[ \t]*[{_re.escape(_CLOSE_Q)}]?[ \t]*$",
+        _re.I,
+    )
+    text = placeholder_re.sub("", text).strip()
+
+    # ── 5. Second quote-unwrap pass ───────────────────────────────────────────
+    text = _unwrap(text)
+
+    return text
 
 
 # ── Natural-language helpers ────────────────────────────────────────────────
@@ -23,8 +105,9 @@ from .base import BaseAgent
 def _extract_natural_topic(text: str, recipient: str = "") -> tuple[str, str]:
     """Extract subject and body from natural phrasing like 'about tamilnadu'.
 
-    Returns (subject, body).  Falls back to ('(no subject)', '') when nothing
-    can be inferred.
+    Returns (subject, topic_keyword).  The topic_keyword is kept minimal (not
+    wrapped in a sentence) so downstream research can use it directly.
+    Falls back to ('(no subject)', '') when nothing can be inferred.
     """
     import re as _re
     cleaned = text
@@ -42,7 +125,8 @@ def _extract_natural_topic(text: str, recipient: str = "") -> tuple[str, str]:
     about = _re.search(r"\babout\s+(.+?)(?:\s+(?:with|attach|file)\s|$)", cleaned, _re.I | _re.S)
     if about:
         topic = about.group(1).strip().rstrip(".,;")
-        return (topic.title(), f"This email is regarding: {topic}.")
+        # Return topic as-is (not wrapped in a sentence) for research
+        return (topic.title(), topic)
 
     # Pattern: "saying X" / "that says X"
     saying = _re.search(r"\b(?:saying|that\s+says|with\s+message)\s+(.+)$", cleaned, _re.I | _re.S)
@@ -56,7 +140,8 @@ def _extract_natural_topic(text: str, recipient: str = "") -> tuple[str, str]:
     regarding = _re.search(r"\b(?:regarding|re|on\s+the\s+topic\s+of)\s+(.+)$", cleaned, _re.I | _re.S)
     if regarding:
         topic = regarding.group(1).strip().rstrip(".,;")
-        return (topic.title(), f"This email is regarding: {topic}.")
+        # Return topic as-is for research
+        return (topic.title(), topic)
 
     # If there's leftover text after removing recipient and verbs, use it.
     leftover = _re.sub(r"\s+", " ", cleaned).strip().rstrip(".,;")
@@ -88,11 +173,15 @@ class EmailAgent(BaseAgent):
         gmail: GmailService | None = None,
         llm: OllamaClient | None = None,
         contact_store: ContactStore | None = None,
+        web: "WebResearchService | None" = None,
     ) -> None:
         self.gmail = gmail
         self.llm = llm
         self.contact_store = contact_store
+        self.web = web
         self._parser = CommandParser(llm=llm)
+        # Per-instance error state — never share across instances
+        self._last_resolve_error: AgentResult | None = None
 
     @property
     def capabilities(self) -> list[str]:
@@ -144,10 +233,8 @@ class EmailAgent(BaseAgent):
             return AgentResult(content=f"Gmail inbox failed: {exc}", agent=self.name, error=str(exc))
         if not messages:
             return AgentResult(content="No unread Gmail messages found.", agent=self.name)
-        lines = [f"Unread Gmail ({len(messages)} messages):"]
-        for msg in messages:
-            lines.append(f"- {msg['from']} | {msg['subject']} | {msg['snippet']}")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+        from baybot.formatter import fmt_email_inbox
+        return AgentResult(content=fmt_email_inbox(messages), agent=self.name)
 
     def _handle_search_email(self, intent: SearchEmail) -> AgentResult:
         if not self.gmail:
@@ -176,17 +263,27 @@ class EmailAgent(BaseAgent):
             return AgentResult(content=f"Gmail search failed: {exc}", agent=self.name, error=str(exc))
         if not results:
             return AgentResult(content=f"No emails found matching '{query}'.", agent=self.name)
-        lines = [f"Search results for '{query}':"]
-        for msg in results:
-            lines.append(f"- {msg['from']} | {msg['subject']} | {msg['snippet']}")
-        return AgentResult(content="\n".join(lines), agent=self.name)
+        from baybot.formatter import fmt_email_search
+        return AgentResult(content=fmt_email_search(results, query), agent=self.name)
 
     def _handle_draft_reply(self, intent: DraftReply) -> AgentResult:
+        # If the "recipient" looks like a raw email address and there's body text,
+        # treat this as a direct send rather than a reply-to-thread.
+        recipient = intent.recipient or ""
+        body_hint = intent.body_hint or ""
+        if "@" in recipient and body_hint:
+            subject, body = _extract_natural_topic(
+                intent.raw_instruction, recipient
+            )
+            if not body:
+                body = body_hint
+            return self._handle_send_flow(recipient, subject, body)
+
         # Build a human-readable preview.
         thread_desc = f" (thread: {intent.thread_hint})" if intent.thread_hint else ""
-        recipient_desc = f"To: {intent.recipient}\n" if intent.recipient else ""
+        recipient_desc = f"To: {recipient}\n" if recipient else ""
         subject_desc = f"Subject: {intent.subject}\n" if intent.subject else ""
-        body_desc = intent.body_hint or "(no body specified)"
+        body_desc = body_hint or "(no body specified)"
         preview = (
             f"Ready to draft reply{thread_desc}:\n"
             f"  {recipient_desc}"
@@ -197,7 +294,7 @@ class EmailAgent(BaseAgent):
         action = HighRiskAction(
             type="send_email",
             description="Reply to an email",
-            scope=intent.recipient or intent.thread_hint,
+            scope=recipient or intent.thread_hint,
             impact="The recipient will receive the reply immediately.",
         )
         return AgentResult(
@@ -206,9 +303,11 @@ class EmailAgent(BaseAgent):
             high_risk_action=action,
             data={
                 "pending_tool": "email.draft_reply",
-                "recipient": intent.recipient,
+                "to": recipient,
+                "recipient": recipient,
                 "subject": intent.subject,
-                "body_hint": intent.body_hint,
+                "body": body_hint,
+                "body_hint": body_hint,
                 "thread_hint": intent.thread_hint,
             },
         )
@@ -231,9 +330,30 @@ class EmailAgent(BaseAgent):
                     agent=self.name,
                 )
         if self.llm and self.llm.is_available() and len(body.split()) < 8:
-            body = self.llm.chat(
-                [ChatMessage("user", f"Draft a concise email body for: {body}")]
-            )
+            try:
+                raw = self.llm.chat(
+                    [
+                        ChatMessage(
+                            "user",
+                            (
+                                f"Write ONLY the plain-text body of a short, professional email "
+                                f"for the following purpose: {body}\n\n"
+                                "Rules:\n"
+                                "- Output the body text directly. Do NOT include any preamble, "
+                                "introduction, or explanation before the body.\n"
+                                "- Do NOT wrap the body in quotation marks.\n"
+                                "- Do NOT include a placeholder signature like "
+                                "'[Your Name]' or '[Name]'. End the email naturally "
+                                "without a sign-off, or use a generic closing without "
+                                "a placeholder.\n"
+                                "- Do NOT add any commentary or description after the body."
+                            ),
+                        )
+                    ]
+                )
+                body = _clean_llm_email_body(raw)
+            except Exception:
+                body = _clean_llm_email_body(body)
         try:
             draft_id = self.gmail.create_draft(to, subject, body)
         except Exception as exc:
@@ -270,9 +390,16 @@ class EmailAgent(BaseAgent):
                 agent=self.name,
             )
 
-        # If we have a recipient but no subject/body, try natural language extraction.
-        if to and not subject and not body:
-            subject, body = _extract_natural_topic(intent.raw_instruction, resolved_name or to)
+        # If we have a recipient but no subject, try natural language extraction.
+        # IMPORTANT: Even if body_hint exists, it might be raw like "about X" from parser
+        # which should be cleaned via _extract_natural_topic.
+        if to and not subject:
+            extracted_subject, extracted_body = _extract_natural_topic(intent.raw_instruction, resolved_name or to)
+            if not subject:
+                subject = extracted_subject
+            # Use extracted body only if we don't already have a body, or if the body looks like raw parser output
+            if not body or (len(body.split()) <=3 and "about" in body.lower()):
+                body = extracted_body
         return self._handle_send_flow(to, subject, body, resolved_name=resolved_name)
 
     def _handle_send_with_attachment(self, intent: SendEmail) -> AgentResult:
@@ -310,15 +437,9 @@ class EmailAgent(BaseAgent):
             scope=to,
             impact=f"The recipient will receive the message with '{Path(attachment).name}' attached.",
         )
+        from baybot.formatter import fmt_email_preview
         return AgentResult(
-            content=(
-                f"Ready to send email with attachment:\n"
-                f"  To: {to}\n"
-                f"  Subject: {subject}\n"
-                f"  Body: {body[:100]}{'...' if len(body) > 100 else ''}\n"
-                f"  Attachment: {attachment}\n\n"
-                f"Type YES to confirm."
-            ),
+            content=fmt_email_preview(to, subject, body, attachment=attachment),
             agent=self.name,
             high_risk_action=action,
             data={
@@ -371,10 +492,8 @@ class EmailAgent(BaseAgent):
                 return AgentResult(content=f"Gmail search failed: {exc}", agent=self.name, error=str(exc))
             if not results:
                 return AgentResult(content=f"No emails found matching '{query}'.", agent=self.name)
-            lines = [f"Search results for '{query}':"]
-            for msg in results:
-                lines.append(f"- {msg['from']} | {msg['subject']} | {msg['snippet']}")
-            return AgentResult(content="\n".join(lines), agent=self.name)
+            from baybot.formatter import fmt_email_search
+            return AgentResult(content=fmt_email_search(results, query), agent=self.name)
 
         # Compose via natural language.
         if any(kw in lowered for kw in ["compose", "write email", "write mail", "write a mail", "write an email"]):
@@ -419,9 +538,28 @@ class EmailAgent(BaseAgent):
                 return AgentResult(content="Gmail service is not configured.", agent=self.name)
             to, subject, body = parsed
             if self.llm and self.llm.is_available() and len(body.split()) < 8:
-                body = self.llm.chat(
-                    [ChatMessage("user", f"Draft a concise email body for: {body}")]
-                )
+                try:
+                    raw = self.llm.chat(
+                        [
+                            ChatMessage(
+                                "user",
+                                (
+                                    f"Write ONLY the plain-text body of a short, professional "
+                                    f"email for the following purpose: {body}\n\n"
+                                    "Rules:\n"
+                                    "- Output the body text directly. Do NOT include any preamble, "
+                                    "introduction, or explanation before the body.\n"
+                                    "- Do NOT wrap the body in quotation marks.\n"
+                                    "- Do NOT include a placeholder signature like "
+                                    "'[Your Name]' or '[Name]'.\n"
+                                    "- Do NOT add any commentary or description after the body."
+                                ),
+                            )
+                        ]
+                    )
+                    body = _clean_llm_email_body(raw)
+                except Exception:
+                    body = _clean_llm_email_body(body)
             try:
                 draft_id = self.gmail.create_draft(to, subject, body)
             except Exception as exc:
@@ -451,14 +589,76 @@ class EmailAgent(BaseAgent):
         )
 
     def _handle_send_flow(self, to: str, subject: str, body: str, *, resolved_name: str | None = None) -> AgentResult:
-        # Generate body with LLM if it's too short.
+        # If the body is a short topic hint (< 8 words), generate real content.
         if self.llm and self.llm.is_available() and body and len(body.split()) < 8:
-            try:
-                body = self.llm.chat(
-                    [ChatMessage("user", f"Draft a concise, professional email body for: {body}")]
+            topic = body.strip()
+            research_context = ""
+            research_error = None
+
+            # Try web research first so the body contains real facts.
+            if self.web:
+                try:
+                    results = self.web.search(topic)
+                    if results:
+                        research_context = "\n".join(
+                            f"- {r.title}: {r.snippet}" for r in results[:4] if r.snippet
+                        )
+                    elif not results:
+                        # Search succeeded but returned zero results — try Wikipedia
+                        try:
+                            wiki = self.web.wikipedia_summary(topic, sentences=4)
+                            if wiki and not wiki.startswith("No Wikipedia article"):
+                                research_context = f"[Wikipedia summary]\n{wiki}"
+                            else:
+                                research_error = "No search results or Wikipedia article found"
+                        except Exception:
+                            research_error = "No search results found"
+                except Exception as exc:
+                    # Web search failed — try Wikipedia as fallback
+                    research_error = f"Search failed: {type(exc).__name__}"
+                    try:
+                        wiki = self.web.wikipedia_summary(topic, sentences=4)
+                        if wiki and not wiki.startswith("No Wikipedia article"):
+                            research_context = f"[Wikipedia summary]\n{wiki}"
+                            research_error = None  # Successfully recovered via Wikipedia
+                    except Exception:
+                        pass  # research_error already set
+
+            # Build a grounded compose prompt.
+            if research_context:
+                compose_prompt = (
+                    f"Write a short, informative email body about: {topic}\n\n"
+                    f"Use these research facts as your source — do NOT make things up:\n"
+                    f"{research_context}\n\n"
+                    "Rules:\n"
+                    "- Output the body text directly, no preamble or explanation.\n"
+                    "- Do NOT wrap in quotes.\n"
+                    "- Do NOT add a placeholder signature.\n"
+                    "- Keep it to 3-4 concise paragraphs.\n"
+                    "- IMPORTANT: Use ONLY the facts provided above. Do not invent information."
                 )
+            else:
+                # No research available — be explicit that the LLM should inform the user
+                compose_prompt = (
+                    f"The user wants to send an email about: {topic}\n\n"
+                    f"However, web research is unavailable right now"
+                    f"{f' ({research_error})' if research_error else ''}.\n\n"
+                    "Write a brief, professional email body that:\n"
+                    "1. Acknowledges you want to discuss the topic\n"
+                    "2. Provides general information you're confident about (if any)\n"
+                    "3. Offers to provide detailed information in a follow-up\n\n"
+                    "Rules:\n"
+                    "- Output the body text directly, no preamble or explanation.\n"
+                    "- Do NOT wrap in quotes.\n"
+                    "- Do NOT add a placeholder signature.\n"
+                    "- Keep it to 2-3 concise paragraphs.\n"
+                    "- Do NOT ask the sender for more details — you are the sender!"
+                )
+            try:
+                raw = self.llm.chat([ChatMessage("user", compose_prompt)])
+                body = _clean_llm_email_body(raw)
             except Exception:
-                pass  # Keep original body on LLM failure.
+                body = _clean_llm_email_body(body)
 
         action = HighRiskAction(
             type="send_email",
@@ -466,15 +666,10 @@ class EmailAgent(BaseAgent):
             scope=to,
             impact="The recipient will receive the message immediately.",
         )
+        from baybot.formatter import fmt_email_preview
         display_to = f"{resolved_name} <{to}>" if resolved_name else to
         return AgentResult(
-            content=(
-                f"Ready to send email:\n"
-                f"  Recipient: {display_to}\n"
-                f"  Subject: {subject}\n"
-                f"  Body: {body[:200]}{'...' if len(body) > 200 else ''}\n\n"
-                f"Type YES to confirm."
-            ),
+            content=fmt_email_preview(display_to, subject, body),
             agent=self.name,
             high_risk_action=action,
             data={
@@ -557,9 +752,6 @@ class EmailAgent(BaseAgent):
         # Bump frequency on successful resolution.
         self.contact_store.bump_frequency(contact.id)
         return contact.email, contact.name
-
-    # Temporary attribute for resolve errors (set by _resolve_recipient).
-    _last_resolve_error: AgentResult | None = None
 
     def _extract_recipient_name(self, text: str) -> tuple[str, str | None]:
         """Extract a human name from natural language like 'send mail about X to PersonName'.

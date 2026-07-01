@@ -10,7 +10,7 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 import numpy as np
 
@@ -46,6 +46,47 @@ from baybot.routing.capabilities import AGENT_CAPABILITY_PROFILES
 
 logger = logging.getLogger(__name__)
 
+# --- Constants for performance ---
+SYNONYMS = {
+    "mail": "email",
+    "gmail": "email",
+    "message": "email",
+    "tell": "email",
+    "ping": "email",
+    "remainder": "reminder",
+    "remind": "reminder",
+    "jotted": "jot",
+    "bought": "spent",
+    "purchased": "spent",
+    "buy": "spent",
+    "appointment": "meeting",
+    "call": "meeting",
+    "launch": "open",
+    "lookup": "search",
+    "prioritise": "prioritize",
+}
+STOP_WORDS = {"a", "an", "the", "to", "for", "of", "my", "me", "i", "is", "at", "on", "in", "with"}
+
+# Pre-compiled regex patterns
+RE_TOKEN = re.compile(r"[a-zA-Z0-9_]+")
+RE_WHITESPACE = re.compile(r"\s+")
+RE_REMIND_REMEMBER = re.compile(r"\b(?:remind|remember)\b")
+RE_CALENDAR_KEYWORDS = re.compile(r"\b(?:calendar|meeting|appointment|schedule|event)\b")
+RE_EMAIL_INTENT = re.compile(r"^(?:message|tell|ping|inform|notify)\s+\w+")
+RE_GREET_TO_INTENT = re.compile(r"^(?:say|greet|wish)\s+.+\s+to\s+\w+")
+RE_WISH_GREET_INTENT = re.compile(r"^(?:wish|greet)\s+\w+")
+RE_CALENDAR_REMIND = re.compile(r"\b(?:remind|reminder|remainder|remember)\b")
+RE_MEMORY_KEYWORDS = re.compile(r"\b(?:remember|note|jot|save|store|spent|paid|bought|purchased|expense|contact)\b")
+RE_MEMORY_PHRASES = re.compile(r"\b(?:what did i buy|how much did i spend|monthly expenses|what do you remember)\b")
+RE_PC_OPEN_INTENT = re.compile(r"^(?:open|launch|close|run command|shell)\b")
+RE_PC_FILE_INTENT = re.compile(r"\b(?:make|create)\s+(?:a\s+)?(?:file|folder)\b")
+RE_CODING_FILE_EXT = re.compile(r"\.\w{1,6}\b")
+RE_AUTOMATION_KEYWORDS = re.compile(r"\b(?:automate|automation|workflow)\b")
+RE_TIME_HHMM = re.compile(r"\b\d{1,2}(:\d{2})?\s*(am|pm)\b")
+RE_TIME_OCLOCK = re.compile(r"\b\d{1,2}\s*o\s*'?clock\b")
+RE_TIME_RELATIVE = re.compile(r"\b(?:today|tomorrow|tonight|next\s+\w+)\b")
+RE_SENSITIVE_VERBS = re.compile(r"\b(?:don'?t|can't|cannot|forgot|forget|forgotten|lost)\b")
+RE_SENSITIVE_NOUNS = re.compile(r"\b(?:pin|password|passcode|otp|secret|security code)\b")
 
 @dataclass
 class RoutingCandidate:
@@ -259,9 +300,24 @@ class SemanticRouter:
         
         # Pre-compute all agent embeddings
         self._precompute_embeddings()
+
+        # Optimization: Pre-compute tokens for all agents
+        self._precomputed_tokens: Dict[str, Dict[str, Any]] = {}
+        self._precompute_agent_tokens()
         
         logger.info(f"Initialized semantic router with {len(self.registry.all())} agents")
     
+    def _precompute_agent_tokens(self) -> None:
+        """Pre-tokenize agent descriptions and examples for lexical matching."""
+        for agent in self.registry.all():
+            description = self.embedder.get_capability_description(agent)
+            examples = self._profile_examples.get(agent.name, [])
+
+            self._precomputed_tokens[agent.name] = {
+                "description_tokens": self._tokens(description),
+                "example_tokens": [self._tokens(ex) for ex in examples]
+            }
+
     def _precompute_embeddings(self) -> None:
         """Pre-compute embeddings for all registered agents."""
         logger.info("Pre-computing agent capability embeddings...")
@@ -270,13 +326,7 @@ class SemanticRouter:
         logger.info("Agent embedding precomputation complete")
     
     def _priority_route_check(self, query_lower: str) -> Optional[BaseAgent]:
-        """Hard-coded priority routes for unambiguous, high-confidence patterns.
-        
-        Rules for adding here:
-        - Pattern must be completely unambiguous (zero false positive risk)
-        - Must be a common real-world phrase
-        - Keep this list short and reviewed — not a second keyword list
-        """
+        """Hard-coded priority routes for unambiguous, high-confidence patterns."""
         # ── CALENDAR: explicit scheduling verbs ───────────────────────────
         if any(k in query_lower for k in [
             "calendar event", "add an appointment", "book a meeting",
@@ -322,7 +372,6 @@ class SemanticRouter:
                 return agent
 
         # ── EMAIL: natural messaging verbs + "to <name>" pattern ─────────
-        # "say hi to X", "say hello to X", "say bye to X", etc.
         if any(k in query_lower for k in [
             "say hi to ", "say hello to ", "say bye to ",
             "say thanks to ", "say sorry to ",
@@ -332,8 +381,7 @@ class SemanticRouter:
                 return agent
 
         # "wish X", "greet X", "message X" as standalone verbs
-        import re as _re
-        if _re.match(r"^(?:wish|greet)\s+\w", query_lower):
+        if RE_WISH_GREET_INTENT.match(query_lower):
             agent = self.registry.get("EMAIL_AGENT")
             if agent:
                 return agent
@@ -383,30 +431,46 @@ class SemanticRouter:
 
     def _compute_degraded_scores(self, query: str) -> List[RoutingCandidate]:
         """Route without live embeddings using agent profiles, examples, and capabilities."""
+        # Optimization: pre-tokenize query once
+        query_tokens = self._tokens(query)
+        query_lower = query.lower()
+
         candidates: list[RoutingCandidate] = []
         for agent in self.registry.all():
-            candidate = self._degraded_candidate(query, agent)
+            candidate = self._degraded_candidate(query, agent, query_tokens, query_lower)
             if candidate is not None:
                 candidates.append(candidate)
         candidates.sort(key=lambda x: x.similarity_score, reverse=True)
         return candidates
 
-    def _degraded_candidate(self, query: str, agent: BaseAgent) -> RoutingCandidate | None:
+    def _degraded_candidate(
+        self, query: str, agent: BaseAgent, query_tokens: Set[str] = None, query_lower: str = None
+    ) -> RoutingCandidate | None:
+        if query_tokens is None:
+            query_tokens = self._tokens(query)
+        if query_lower is None:
+            query_lower = query.lower()
+
         description = self.embedder.get_capability_description(agent)
-        examples = self._profile_examples.get(agent.name, [])
         profile_keywords = self._profile_keywords.get(agent.name, [])
         raw_caps = getattr(agent, "capabilities", [])
         capabilities = raw_caps() if callable(raw_caps) else raw_caps
 
-        score = self._lexical_similarity(query, description)
+        # Optimization: use precomputed tokens
+        precomputed = self._precomputed_tokens.get(agent.name, {})
+        desc_tokens = precomputed.get("description_tokens", set())
+        example_tokens_list = precomputed.get("example_tokens", [])
+
+        score = self._lexical_similarity_pretokenized(query_tokens, desc_tokens)
         matched = "description"
-        for example in examples:
-            example_score = self._lexical_similarity(query, example)
+
+        examples = self._profile_examples.get(agent.name, [])
+        for i, ex_tokens in enumerate(example_tokens_list):
+            example_score = self._lexical_similarity_pretokenized(query_tokens, ex_tokens)
             if example_score > score:
                 score = example_score
-                matched = example
+                matched = examples[i]
 
-        query_lower = query.lower()
         keyword_hits = 0
         for keyword in list(profile_keywords) + [str(cap) for cap in capabilities]:
             if keyword and str(keyword).lower() in query_lower:
@@ -414,18 +478,16 @@ class SemanticRouter:
         if keyword_hits:
             score = min(1.0, score + min(0.20, keyword_hits * 0.04))
 
-        # Intent-style lexical signals that used to live only in orchestrator.
+        # Intent-style lexical signals
         score = max(score, self._intent_signal_score(query_lower, agent.name))
         if (
             agent.name == "CALENDAR_AGENT"
-            and re.search(r"\b(?:remind|remember)\b", query_lower)
+            and RE_REMIND_REMEMBER.search(query_lower)
             and not self._text_has_time(query_lower)
-            and not re.search(r"\b(?:calendar|meeting|appointment|schedule|event)\b", query_lower)
+            and not RE_CALENDAR_KEYWORDS.search(query_lower)
         ):
             score = min(score, 0.35)
 
-        # Keep a tiny non-zero score for every registered agent so eval/debug output
-        # shows ranked candidates instead of a hard 0.0 failure.
         score = max(score, 0.001)
         return RoutingCandidate(
             agent=agent,
@@ -436,32 +498,17 @@ class SemanticRouter:
 
     @staticmethod
     def _tokens(text: str) -> set[str]:
-        synonyms = {
-            "mail": "email",
-            "gmail": "email",
-            "message": "email",
-            "tell": "email",
-            "ping": "email",
-            "remainder": "reminder",
-            "remind": "reminder",
-            "jotted": "jot",
-            "bought": "spent",
-            "purchased": "spent",
-            "buy": "spent",
-            "appointment": "meeting",
-            "call": "meeting",
-            "launch": "open",
-            "lookup": "search",
-            "prioritise": "prioritize",
-        }
-        stops = {"a", "an", "the", "to", "for", "of", "my", "me", "i", "is", "at", "on", "in", "with"}
-        raw = re.findall(r"[a-zA-Z0-9_]+", text.lower())
-        return {synonyms.get(token, token) for token in raw if token not in stops and len(token) > 1}
+        raw = RE_TOKEN.findall(text.lower())
+        return {SYNONYMS.get(token, token) for token in raw if token not in STOP_WORDS and len(token) > 1}
 
     @classmethod
     def _lexical_similarity(cls, a: str, b: str) -> float:
         a_tokens = cls._tokens(a)
         b_tokens = cls._tokens(b)
+        return cls._lexical_similarity_pretokenized(a_tokens, b_tokens)
+
+    @staticmethod
+    def _lexical_similarity_pretokenized(a_tokens: set[str], b_tokens: set[str]) -> float:
         if not a_tokens or not b_tokens:
             return 0.0
         overlap = len(a_tokens & b_tokens)
@@ -473,22 +520,22 @@ class SemanticRouter:
     def _intent_signal_score(query_lower: str, agent_name: str) -> float:
         if agent_name == "EMAIL_AGENT" and (
             any(word in query_lower for word in ["email", "gmail", "inbox", "draft", "reply", "mail"])
-            or re.match(r"^(?:message|tell|ping|inform|notify)\s+\w+", query_lower)
-            or re.match(r"^(?:say|greet|wish)\s+.+\s+to\s+\w+", query_lower)
-            or re.match(r"^wish\s+\w+", query_lower)
+            or RE_EMAIL_INTENT.match(query_lower)
+            or RE_GREET_TO_INTENT.match(query_lower)
+            or RE_WISH_GREET_INTENT.match(query_lower)
         ):
             return 0.88
         if agent_name == "CALENDAR_AGENT" and (
             any(word in query_lower for word in ["calendar", "meeting", "appointment", "schedule", "book a call", "free on"])
-            or (re.search(r"\b(?:remind|reminder|remainder|remember)\b", query_lower) and SemanticRouter._text_has_time(query_lower))
+            or (RE_CALENDAR_REMIND.search(query_lower) and SemanticRouter._text_has_time(query_lower))
         ):
-            return 0.92 if re.search(r"\b(?:remind|reminder|remainder|remember)\b", query_lower) else 0.86
+            return 0.92 if RE_CALENDAR_REMIND.search(query_lower) else 0.86
         if agent_name == "MEMORY_AGENT" and (
-            re.search(r"\b(?:remember|note|jot|save|store|spent|paid|bought|purchased|expense|contact)\b", query_lower)
-            or re.search(r"\b(?:what did i buy|how much did i spend|monthly expenses|what do you remember)\b", query_lower)
+            RE_MEMORY_KEYWORDS.search(query_lower)
+            or RE_MEMORY_PHRASES.search(query_lower)
         ):
             if (
-                re.search(r"\b(?:remind|remember)\b", query_lower)
+                RE_REMIND_REMEMBER.search(query_lower)
                 and not SemanticRouter._text_has_time(query_lower)
             ):
                 return 0.90
@@ -496,8 +543,8 @@ class SemanticRouter:
         if agent_name == "VISION_AGENT" and any(word in query_lower for word in ["screenshot", "my screen", "on screen", "screen show", "text on my screen"]):
             return 0.88
         if agent_name == "PC_CONTROL_AGENT" and (
-            re.match(r"^(?:open|launch|close|run command|shell)\b", query_lower)
-            or re.search(r"\b(?:make|create)\s+(?:a\s+)?(?:file|folder)\b", query_lower)
+            RE_PC_OPEN_INTENT.match(query_lower)
+            or RE_PC_FILE_INTENT.search(query_lower)
             or " on my desktop" in query_lower
             or " from downloads" in query_lower
         ):
@@ -510,13 +557,13 @@ class SemanticRouter:
             return 0.82
         if agent_name == "CODING_AGENT" and (
             any(word in query_lower for word in ["code", "debug", "program", "script", "function", "repo", "stack trace", "traceback", "sql", "regex"])
-            or re.search(r"\.\w{1,6}\b", query_lower)
+            or RE_CODING_FILE_EXT.search(query_lower)
         ):
             return 0.82
         if agent_name == "STUDY_MODE_AGENT" and any(word in query_lower for word in ["study mode", "study session", "pomodoro", "focus session", "focus mode", "help me focus"]):
             return 0.82
         if agent_name == "AUTOMATION_AGENT" and any(word in query_lower for word in ["automate", "automation", "workflow", "every night", "every day", "runs daily", "weekly report"]):
-            return 0.90 if re.search(r"\b(?:automate|automation|workflow)\b", query_lower) else 0.82
+            return 0.90 if RE_AUTOMATION_KEYWORDS.search(query_lower) else 0.82
         if agent_name == "PLANNER_AGENT" and any(word in query_lower for word in ["plan", "roadmap", "prioritize", "prioritise", "break down", "milestone", "tasks"]):
             return 0.80
         return 0.0
@@ -524,14 +571,14 @@ class SemanticRouter:
     @staticmethod
     def _text_has_time(text: str) -> bool:
         return bool(
-            re.search(r"\b\d{1,2}(:\d{2})?\s*(am|pm)\b", text)
-            or re.search(r"\b\d{1,2}\s*o\s*'?clock\b", text)
-            or re.search(r"\b(?:today|tomorrow|tonight|next\s+\w+)\b", text)
+            RE_TIME_HHMM.search(text)
+            or RE_TIME_OCLOCK.search(text)
+            or RE_TIME_RELATIVE.search(text)
         )
 
     @staticmethod
     def _is_general_chat(query_lower: str) -> bool:
-        normalized = re.sub(r"\s+", " ", query_lower.strip(" ?!."))
+        normalized = RE_WHITESPACE.sub(" ", query_lower.strip(" ?!."))
         return normalized in {
             "hi",
             "hello",
@@ -551,12 +598,12 @@ class SemanticRouter:
     @staticmethod
     def _is_sensitive_secret_recall(query_lower: str) -> bool:
         return bool(
-            re.search(r"\b(?:don'?t|can't|cannot|forgot|forget|forgotten|lost)\b", query_lower)
-            and re.search(r"\b(?:pin|password|passcode|otp|secret|security code)\b", query_lower)
+            RE_SENSITIVE_VERBS.search(query_lower)
+            and RE_SENSITIVE_NOUNS.search(query_lower)
         )
     
     def _keyword_boost(self, candidates: List[RoutingCandidate], query_lower: str) -> None:
-        """Apply small boost for exact keyword matches (optional enhancement)."""
+        """Apply small boost for exact keyword matches."""
         for candidate in candidates:
             raw_caps = getattr(candidate.agent, 'capabilities', [])
             agent_capabilities = raw_caps() if callable(raw_caps) else raw_caps
@@ -565,13 +612,11 @@ class SemanticRouter:
             keyword_matches = sum(1 for cap in agent_capabilities if cap.lower() in query_lower)
             
             if keyword_matches > 0:
-                # Small boost (max 0.05) for keyword matches
                 boost = min(0.05, keyword_matches * 0.015)
                 candidate.similarity_score += boost
                 if keyword_matches >= 2:
                     candidate.matched_via = "embedding+keyword"
         
-        # Re-sort after boosting
         candidates.sort(key=lambda x: x.similarity_score, reverse=True)
     
     def _should_use_llm_fallback(self, candidates: List[RoutingCandidate]) -> bool:
@@ -612,7 +657,6 @@ class SemanticRouter:
                 decision_method="failed"
             )
         
-        # Use top candidates as shortlist for LLM (more efficient)
         shortlist_candidates = candidates[:self.top_k_candidates] if candidates else []
         
         if shortlist_candidates:
@@ -647,18 +691,17 @@ class SemanticRouter:
                 if candidate.agent.name in answer:
                     return RoutingDecision(
                         primary_agent=candidate.agent,
-                        confidence=0.6,  # Medium confidence for LLM routing
+                        confidence=0.6,
                         routing_reason=f"LLM selected from top candidates (score: {candidate.similarity_score:.3f})",
                         candidates=candidates,
                         decision_method="llm_fallback"
                     )
             
-            # Check full agent list if shortlist fails
             for agent in self.registry.all():
                 if agent.name in answer:
                     return RoutingDecision(
                         primary_agent=agent,
-                        confidence=0.5,  # Lower confidence for full-list match
+                        confidence=0.5,
                         routing_reason="LLM selected from full agent list",
                         candidates=candidates,
                         decision_method="llm_fallback"
@@ -742,7 +785,7 @@ class SemanticRouter:
                 decision_method="degraded_keyword",
             )
         
-        # 1. Check priority routes first (preserve existing hard-coded routes)
+        # 1. Check priority routes first
         priority_agent = self._priority_route_check(query_lower)
         if priority_agent:
             priority_candidate = RoutingCandidate(
@@ -789,7 +832,7 @@ class SemanticRouter:
         
         return RoutingDecision(
             primary_agent=top_candidate.agent,
-            confidence=min(0.9, top_candidate.similarity_score * 1.1),  # Scale confidence
+            confidence=min(0.9, top_candidate.similarity_score * 1.1),
             routing_reason=f"High similarity match ({top_candidate.similarity_score:.3f})",
             candidates=candidates,
             decision_method="embedding"
@@ -828,4 +871,6 @@ class SemanticRouter:
         logger.info("Refreshing all agent embeddings...")
         for agent in self.registry.all():
             self.embedder.get_embedding(agent, force_refresh=True)
+        # Also refresh precomputed tokens
+        self._precompute_agent_tokens()
         logger.info("Agent embedding refresh complete")

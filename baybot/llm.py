@@ -4,6 +4,7 @@ import json
 import urllib.error
 import urllib.request
 import socket
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -25,12 +26,25 @@ class OllamaClient:
         # Shared rate limiter; falls back to a private one when not provided.
         self._limiter: RateLimiter = rate_limiter or RateLimiter()
 
+        # Short-lived cache for availability check
+        self._is_available_cache: bool | None = None
+        self._last_available_check: float = 0
+        self._cache_ttl = 10.0  # seconds
+
     def is_available(self) -> bool:
+        now = time.time()
+        if self._is_available_cache is not None and (now - self._last_available_check) < self._cache_ttl:
+            return self._is_available_cache
+
         try:
             with urllib.request.urlopen(f"{self.base_url}/api/tags", timeout=2) as response:
-                return response.status == 200
+                available = response.status == 200
         except OSError:
-            return False
+            available = False
+
+        self._is_available_cache = available
+        self._last_available_check = now
+        return available
 
     def chat(self, messages: list[ChatMessage], *, model: str | None = None) -> str:
         self._limiter.acquire("ollama")
